@@ -93,10 +93,25 @@ func (s *Service) defaultRemoteConnector(ctx context.Context, c corecontexts.Con
 	if sshPath == "" {
 		sshPath, _ = (&platform.Tools{}).Resolve("ssh")
 	}
-	return client.DialTarget(ctx, client.Target{SSH: &client.SSHTarget{
-		Context: c.Name, Destination: c.SSH, Command: command, SSHPath: sshPath,
+	var env []string
+	release := func() {}
+	s.mu.Lock()
+	broker := s.broker
+	s.mu.Unlock()
+	if broker != nil {
+		env, release = broker.Register("ctx:"+c.Name, "")
+	}
+	connected, err := client.DialTarget(ctx, client.Target{SSH: &client.SSHTarget{
+		Context: c.Name, Destination: c.SSH, Command: command, SSHPath: sshPath, Env: env,
 		Options: []string{"ServerAliveInterval=15", "ServerAliveCountMax=3"},
 	}}, api.ClientInfo{Kind: "gui", Name: "devt-tunnel", Version: Version})
+	if err != nil {
+		release()
+		return nil, err
+	}
+	wrapped := &releaseClient{daemonClient: connected, release: release}
+	go func() { <-connected.Done(); wrapped.doRelease() }()
+	return wrapped, nil
 }
 
 func (s *Service) Contexts() ContextsView {
@@ -138,10 +153,12 @@ func (s *Service) SwitchContext(name string) error {
 	store := s.contextStore
 	s.mu.Unlock()
 	if old != nil && old.name == name {
+		s.cancelControlPrompts(old.name)
 		old.stop()
 		old = nil
 	}
 	if old != nil {
+		s.cancelControlPrompts(old.name)
 		old.stop()
 	}
 	if name == corecontexts.Local {

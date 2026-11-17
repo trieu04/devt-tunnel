@@ -2,10 +2,13 @@ package host
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
+	"github.com/trieu04/devt-tunnel/internal/askpass"
 	corecontexts "github.com/trieu04/devt-tunnel/internal/core/contexts"
 	"github.com/trieu04/devt-tunnel/internal/core/secret"
 )
@@ -80,6 +83,54 @@ func TestShutdownDoesNotStopRemoteDaemon(t *testing.T) {
 	s.Shutdown()
 	if len(remote.recorded("daemon.shutdown")) != 0 || len(local.recorded("daemon.shutdown")) != 1 {
 		t.Fatalf("shutdown calls local=%d remote=%d", len(local.recorded("daemon.shutdown")), len(remote.recorded("daemon.shutdown")))
+	}
+}
+
+func TestControlPromptAnswerAndCancel(t *testing.T) {
+	local := newFakeDaemon("local.toml")
+	s := newService(func(context.Context) (daemonClient, error) { return local, nil }, fakeAuth{}, &secret.Memory{})
+	t.Cleanup(s.Shutdown)
+	remote := &conn{name: "prod", state: stateConnecting}
+	s.mu.Lock()
+	s.activeRemote = remote
+	s.mu.Unlock()
+
+	result := make(chan error, 1)
+	go func() {
+		answer, err := s.askControl(context.Background(), askpass.Prompt{TunnelID: "ctx:prod", Text: "Password:", Kind: askpass.KindPassword})
+		if err == nil && answer != "secret" {
+			err = errors.New("wrong answer")
+		}
+		result <- err
+	}()
+	var id string
+	deadline := time.Now().Add(time.Second)
+	for id == "" && time.Now().Before(deadline) {
+		s.mu.Lock()
+		for pending := range s.controlPrompts {
+			id = pending
+		}
+		s.mu.Unlock()
+		time.Sleep(time.Millisecond)
+	}
+	if id == "" {
+		t.Fatal("control prompt was not registered")
+	}
+	s.AnswerPrompt(id, "secret", false)
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+	remote.mu.Lock()
+	state := remote.state
+	remote.mu.Unlock()
+	if state != stateConnecting {
+		t.Fatalf("state = %s", state)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := s.askControl(ctx, askpass.Prompt{TunnelID: "ctx:prod", Text: "OTP:", Kind: askpass.KindOther}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancel error = %v", err)
 	}
 }
 

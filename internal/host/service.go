@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/trieu04/devt-tunnel/internal/api"
+	"github.com/trieu04/devt-tunnel/internal/askpass"
 	"github.com/trieu04/devt-tunnel/internal/client"
 	"github.com/trieu04/devt-tunnel/internal/core/checks"
 	corecontexts "github.com/trieu04/devt-tunnel/internal/core/contexts"
@@ -78,6 +79,9 @@ type Service struct {
 	recentPath       string
 	recent           []string
 	activeRemote     *conn
+	broker           *askpass.Broker
+	controlSeq       uint64
+	controlPrompts   map[string]*controlPrompt
 	shutdownLimit    time.Duration
 	ctx              context.Context
 	cancel           context.CancelFunc
@@ -116,6 +120,12 @@ func NewService() (*Service, error) {
 		return nil, err
 	}
 	s.configureContexts(corecontexts.NewStore(contextsPath), filepath.Join(stateDir, "app-state.json"))
+	broker, err := askpass.NewBroker(platform.AskpassHelperPath(), &secret.Memory{}, s.askControl)
+	if err != nil {
+		s.Shutdown()
+		return nil, err
+	}
+	s.broker = broker
 	return s, nil
 }
 
@@ -129,6 +139,7 @@ func newServiceWithConnectors(connect, shutdownConnect connector, auth platform.
 		auth: auth, keychain: keychain, connect: connect, shutdownConnect: shutdownConnect,
 		shutdownLimit: shutdownTimeout, ctx: ctx, cancel: cancel,
 		settings: api.SettingsResult{UpdateChecks: true}, updateClient: &http.Client{Timeout: 5 * time.Second},
+		controlPrompts: map[string]*controlPrompt{},
 	}
 	s.remoteConnect = s.defaultRemoteConnector
 	initialCtx, initialCancel := context.WithTimeout(ctx, connectTimeout)
@@ -416,6 +427,7 @@ func (s *Service) Overview() api.Overview {
 		}
 		s.mu.Unlock()
 		prefixPrompts(&overview, "local:")
+		s.appendControlPrompts(&overview)
 		overview.Shortcut, overview.ShortcutError = shortcut, shortcutErr
 		return overview
 	}
@@ -436,6 +448,7 @@ func (s *Service) Overview() api.Overview {
 		prefixPrompts(&localOverview, "local:")
 		overview.Prompts = append(overview.Prompts, localOverview.Prompts...)
 	}
+	s.appendControlPrompts(&overview)
 	overview.Shortcut, overview.ShortcutError = shortcut, shortcutErr
 	return overview
 }
@@ -463,6 +476,7 @@ func (s *Service) Shutdown() {
 		s.activeRemote = nil
 		s.mu.Unlock()
 		if remote != nil {
+			s.cancelControlPrompts(remote.name)
 			remote.stop()
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), s.shutdownLimit)
@@ -518,6 +532,13 @@ func (s *Service) Shutdown() {
 		select {
 		case <-waited:
 		case <-ctx.Done():
+		}
+		s.mu.Lock()
+		broker := s.broker
+		s.broker = nil
+		s.mu.Unlock()
+		if broker != nil {
+			_ = broker.Close()
 		}
 	})
 }
@@ -582,6 +603,12 @@ func (s *Service) StopOrphan(pid int) error {
 }
 
 func (s *Service) AnswerPrompt(id, value string, cancelled bool) {
+	if strings.HasPrefix(id, "ctl:") {
+		if !s.answerControlPrompt(id, value, cancelled) {
+			log.Printf("answer prompt: control prompt %s is no longer pending", id)
+		}
+		return
+	}
 	params := api.AnswerPromptParams{ID: id, Value: value, Cancelled: cancelled}
 	var err error
 	switch {

@@ -189,7 +189,7 @@ func New(opts Options) (*Engine, error) {
 		opts.Runner = platform.Runner{}
 	}
 	if opts.AskpassHelper == "" {
-		opts.AskpassHelper = askpassHelperPath()
+		opts.AskpassHelper = platform.AskpassHelperPath()
 	}
 	if opts.Clock == nil {
 		opts.Clock = realClock{}
@@ -262,21 +262,6 @@ func New(opts Options) (*Engine, error) {
 	go s.monitorRuntime()
 	go s.monitorClockJump()
 	return s, nil
-}
-
-func askpassHelperPath() string {
-	name := "devt-tunnel-askpass"
-	if filepath.Separator == '\\' {
-		name += ".exe"
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return name
-	}
-	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = resolved
-	}
-	return filepath.Join(filepath.Dir(exe), name)
 }
 
 func (s *Engine) loadConfig() error {
