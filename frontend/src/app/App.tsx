@@ -10,12 +10,15 @@ import { EditorScreen } from "../screens/EditorScreen";
 import { SettingsScreen } from "../screens/SettingsScreen";
 import { TunnelsScreen } from "../screens/TunnelsScreen";
 import { useOverview } from "../useOverview";
+import { useContexts } from "../useContexts";
+import { ConnectionBanner } from "./ConnectionBanner";
 import { shortcutAction } from "./shortcuts";
 
 type Navigation = { screen: "tunnels" | "editor" | "profiles" | "groups" | "settings"; param?: string };
 
 export function App() {
   const { overview, refresh } = useOverview();
+  const { contexts } = useContexts();
   const approvalQueue = useApprovals();
   const [nav, navigate] = useReducer((_state: Navigation, next: Navigation) => next, { screen: "tunnels" });
   const [selected, setSelected] = useState<string | null>(null);
@@ -24,6 +27,7 @@ export function App() {
   const [update, setUpdate] = useState<{ available: boolean; latest: string; url: string } | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const [quitCount, setQuitCount] = useState(0);
+  const [editorDirty, setEditorDirty] = useState(false);
   const open = (screen: string, param = "") => {
     if (screen === "tunnels" && param.startsWith("select:")) setSelected(param.slice(7));
     navigate({ screen: screen as Navigation["screen"], param });
@@ -68,9 +72,10 @@ export function App() {
     return () => window.removeEventListener("keydown", handler);
   }, [overview, selected, refresh, quick]);
 
-  if (!overview) return <div className="loading">Loading devt-tunnel…</div>;
+  if (!overview || !contexts) return <div className="loading">Loading devt-tunnel…</div>;
+  const blocked = ["connecting", "prompting", "reconnecting"].includes(contexts.state as string);
   return (
-    <div className="app">
+    <div className={`app ${contexts.active !== "local" ? "remote" : ""} ${blocked ? "connection-blocked" : ""}`}>
       {update?.available && !updateDismissed && (
         <div className="update-banner">
           <a href={update.url}>devt-tunnel {update.latest} is available</a>
@@ -79,6 +84,7 @@ export function App() {
           </button>
         </div>
       )}
+      <ConnectionBanner view={contexts} onEdit={() => open("settings", `contexts:${contexts.active}`)} />
       {approvalQueue.error && (
         <div className="banner banner-error" role="alert">
           Cannot load MCP approvals: {approvalQueue.error} <button onClick={approvalQueue.refresh}>Retry</button>
@@ -93,6 +99,8 @@ export function App() {
           refresh={refresh}
           group={group}
           onGroup={setGroup}
+          contexts={contexts}
+          editorDirty={editorDirty}
         />
       )}
       {nav.screen === "editor" && (
@@ -101,6 +109,7 @@ export function App() {
           profiles={overview.profiles ?? []}
           groups={overview.groups ?? []}
           onNavigate={open}
+          onDirtyChange={setEditorDirty}
           onDone={(id) => {
             if (id) setSelected(id);
             refresh();
@@ -129,7 +138,12 @@ export function App() {
         </div>
       )}
       {!approvalQueue.approvals.length && (
-        <PromptDialog prompts={overview.prompts ?? []} tunnels={overview.tunnels ?? []} />
+        <PromptDialog
+          prompts={overview.prompts ?? []}
+          tunnels={overview.tunnels ?? []}
+          activeContext={contexts.active}
+          contexts={contexts.contexts ?? []}
+        />
       )}
       <ApprovalDialog
         key={approvalQueue.approvals[0]?.id ?? "none"}

@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Overview, Service, TunnelView, onLogsAppended, openURL } from "../api";
+import type { ContextsView } from "../../bindings/github.com/trieu04/devt-tunnel/internal/host/models";
+import { ContextSwitcher } from "../app/ContextSwitcher";
 import { AgentBadge, EphemeralTag } from "../AgentBadge";
 import { AnsiText } from "../AnsiText";
 import { SaveTunnelDialog } from "../SaveTunnelDialog";
@@ -34,6 +36,8 @@ export function TunnelsScreen({
   refresh,
   group: requestedGroup,
   onGroup,
+  contexts,
+  editorDirty,
 }: {
   overview: Overview;
   selectedId: string | null;
@@ -42,6 +46,8 @@ export function TunnelsScreen({
   refresh: () => void;
   group: string | null;
   onGroup: (group: string | null) => void;
+  contexts: ContextsView;
+  editorDirty: boolean;
 }) {
   const [saving, setSaving] = useState<TunnelView | null>(null);
   const [query, setQuery] = useState("");
@@ -110,6 +116,17 @@ export function TunnelsScreen({
         <div className="brand">
           <AppLogo />
         </div>
+        <ContextSwitcher
+          view={contexts}
+          pending={(overview.prompts ?? []).map((prompt) => {
+            if (prompt.id.startsWith("ctl:") && prompt.prompt.tunnelId.startsWith("ctx:"))
+              return prompt.prompt.tunnelId.slice(4);
+            if (prompt.id.startsWith("ctx:")) return prompt.id.split(":")[1] ?? "";
+            return "local";
+          })}
+          dirty={editorDirty}
+          onManage={() => onNavigate("settings", "contexts")}
+        />
         <div className="search">
           <SearchGlyph />
           <label className="sr" htmlFor="search">

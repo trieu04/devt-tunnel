@@ -17,6 +17,10 @@ export function onTunnelsChanged(callback: () => void): () => void {
   return Events.On("tunnels:changed", callback);
 }
 
+export function onContextChanged(callback: () => void): () => void {
+  return Events.On("context:changed", callback);
+}
+
 export function onApprovalsChanged(callback: () => void): () => void {
   return Events.On("approvals:changed", callback);
 }

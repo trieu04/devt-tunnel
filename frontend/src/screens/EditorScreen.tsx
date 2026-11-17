@@ -19,9 +19,10 @@ type Props = {
   onNavigate?: (screen: string, param?: string) => void;
   profiles: Named[];
   groups: Named[];
+  onDirtyChange?: (dirty: boolean) => void;
 };
 
-export function EditorScreen({ source = "", onDone, onNavigate, profiles, groups }: Props) {
+export function EditorScreen({ source = "", onDone, onNavigate, profiles, groups, onDirtyChange }: Props) {
   const [recheck, setRecheck] = useState(0);
   const [draft, setDraft] = useState<Tunnel | null>(null);
   const [original, setOriginal] = useState("");
@@ -131,6 +132,10 @@ export function EditorScreen({ source = "", onDone, onNavigate, profiles, groups
   });
 
   const dirty = !!draft && stable(draft) !== original;
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
   useEffect(() => {
     const guard = (event: BeforeUnloadEvent) => {
       if (dirty) event.preventDefault();
