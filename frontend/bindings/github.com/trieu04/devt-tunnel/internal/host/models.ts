@@ -71,6 +71,12 @@ export interface ContextsView {
     "state": ConnectionState;
 }
 
+export interface LocalForward {
+    "id": string;
+    "listen": string;
+    "existing": boolean;
+}
+
 /**
  * MCPCall is one row of the MCP history table. It comes from the audit trail,
  * so it covers calls that change state or were refused, approved or denied;

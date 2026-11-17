@@ -76,6 +76,7 @@ type Service struct {
 	connect          connector
 	shutdownConnect  connector
 	remoteConnect    func(context.Context, corecontexts.Context) (daemonClient, error)
+	portAvailable    func(string) bool
 	contextStore     *corecontexts.Store
 	recentPath       string
 	recent           []string
@@ -143,6 +144,7 @@ func newServiceWithConnectors(connect, shutdownConnect connector, auth platform.
 		controlPrompts: map[string]*controlPrompt{},
 	}
 	s.remoteConnect = s.defaultRemoteConnector
+	s.portAvailable = defaultPortAvailable
 	initialCtx, initialCancel := context.WithTimeout(ctx, connectTimeout)
 	initial, err := s.connectClient(initialCtx)
 	initialCancel()

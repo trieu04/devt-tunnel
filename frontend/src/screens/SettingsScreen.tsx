@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Kind } from "../../bindings/github.com/trieu04/devt-tunnel/internal/core/secret/models";
 import { onSettingsChanged, Overview, Service } from "../api";
+import { localOnlyProps } from "../app/remote";
 import { SHORTCUTS } from "../app/shortcuts";
 import { Binaries } from "./BinariesSettings";
 import { ContextsSettings } from "./ContextsSettings";
@@ -30,6 +31,7 @@ export function SettingsScreen({
   item,
   onBack,
   refresh,
+  remote,
 }: {
   overview: Overview;
   initial?: string;
@@ -37,6 +39,7 @@ export function SettingsScreen({
   item?: string;
   onBack: () => void;
   refresh: () => void;
+  remote: boolean;
 }) {
   const [page, setPage] = useState<Page>(PAGES.some(([id]) => id === initial) ? (initial as Page) : "general");
   const leaveGuard = useRef<((next: () => void) => void) | null>(null);
@@ -69,18 +72,26 @@ export function SettingsScreen({
           ))}
         </nav>
         <section className={`settings-page ${organizing ? "settings-page-organize" : ""}`}>
-          {page === "general" && <General overview={overview} />}
+          {page === "general" && <General overview={overview} remote={remote} />}
           {page === "contexts" && <ContextsSettings initial={organizeItem} />}
-          {page === "mcp" && <McpSettings />}
-          {page === "vault" && <Vault overview={overview} />}
+          {page === "mcp" &&
+            (remote ? (
+              <div className="card">
+                <h1>MCP</h1>
+                <p>MCP is configured per machine; switch to Local.</p>
+              </div>
+            ) : (
+              <McpSettings />
+            ))}
+          {page === "vault" && <Vault overview={overview} remote={remote} />}
           {page === "profiles" && (
             <ProfilesScreen overview={overview} initial={organizeItem} refresh={refresh} leaveGuard={leaveGuard} />
           )}
           {page === "groups" && (
             <GroupsScreen overview={overview} initial={organizeItem} refresh={refresh} leaveGuard={leaveGuard} />
           )}
-          {page === "ssh" && <SSHConfig overview={overview} />}
-          {page === "binaries" && <Binaries overview={overview} focus={organizeItem} />}
+          {page === "ssh" && <SSHConfig overview={overview} remote={remote} />}
+          {page === "binaries" && <Binaries overview={overview} focus={organizeItem} remote={remote} />}
           {page === "shortcuts" && <Shortcuts overview={overview} />}
         </section>
       </div>
@@ -88,7 +99,7 @@ export function SettingsScreen({
   );
 }
 
-function General({ overview }: { overview: Overview }) {
+function General({ overview, remote }: { overview: Overview; remote: boolean }) {
   const [version, setVersion] = useState("");
   const [update, setUpdate] = useState<{ available: boolean; latest: string; url: string } | null>(null);
   const [checksEnabled, setChecksEnabled] = useState(false);
@@ -120,7 +131,7 @@ function General({ overview }: { overview: Overview }) {
         <dd>Closing keeps tunnels running when a tray is available.</dd>
         <dt>Secrets</dt>
         <dd>{overview.keychainName}</dd>
-        {cli?.supported && (
+        {!remote && cli?.supported && (
           <>
             <dt>Command line</dt>
             <dd>
@@ -169,7 +180,7 @@ function General({ overview }: { overview: Overview }) {
   );
 }
 
-function Vault({ overview }: { overview: Overview }) {
+function Vault({ overview, remote }: { overview: Overview; remote: boolean }) {
   const [secrets, setSecrets] = useState<
     { name: string; kind: Kind; state: string; usedBy: string[] | null; lastUsed: string }[]
   >([]);
@@ -291,6 +302,7 @@ function Vault({ overview }: { overview: Overview }) {
                     <>
                       {auth && (
                         <button
+                          {...localOnlyProps(remote)}
                           onClick={() =>
                             revealed[item.name]
                               ? hide(item.name)
@@ -348,7 +360,7 @@ function Vault({ overview }: { overview: Overview }) {
   );
 }
 
-function SSHConfig({ overview }: { overview: Overview }) {
+function SSHConfig({ overview, remote }: { overview: Overview; remote: boolean }) {
   const [hosts, setHosts] = useState<{ configPath: string; hosts: unknown[] | null; warnings: string[] | null } | null>(
     null,
   );
@@ -368,7 +380,9 @@ function SSHConfig({ overview }: { overview: Overview }) {
         <dd>{hosts?.hosts?.length ?? 0}</dd>
       </dl>
       <div className="actions">
-        <button onClick={() => Service.RevealConfig()}>Reveal definitions</button>
+        <button {...localOnlyProps(remote)} onClick={() => Service.RevealConfig()}>
+          Reveal definitions
+        </button>
         <button onClick={() => Service.Reload()}>Reload definitions</button>
         <button
           onClick={() => {

@@ -15,6 +15,7 @@ export type {
     ContextTest,
     ContextView,
     ContextsView,
+    LocalForward,
     MCPCall,
     UpdateInfo
 } from "./models.js";

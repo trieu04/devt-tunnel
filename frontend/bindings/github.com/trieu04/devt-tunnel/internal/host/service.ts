@@ -118,6 +118,10 @@ export function Findings(id: string): $CancellablePromise<checks$0.Finding[] | n
     return $Call.ByID(3869701306, id);
 }
 
+export function ForwardToLocal(tunnelID: string, listen: string): $CancellablePromise<$models.LocalForward> {
+    return $Call.ByID(341776631, tunnelID, listen);
+}
+
 export function HideQuickLaunch(): $CancellablePromise<void> {
     return $Call.ByID(3520085000);
 }
@@ -140,6 +144,10 @@ export function ListApprovals(): $CancellablePromise<api$0.Approval[] | null> {
 
 export function ListSecrets(): $CancellablePromise<api$0.SecretView[] | null> {
     return $Call.ByID(4286835157);
+}
+
+export function LocalActiveCount(): $CancellablePromise<number> {
+    return $Call.ByID(3900113140);
 }
 
 export function LocalSSHHosts(): $CancellablePromise<api$0.SSHHostList> {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ToolCandidate, ToolInfo } from "../../bindings/github.com/trieu04/devt-tunnel/internal/api";
 import { Overview, Service } from "../api";
 import { DownloadControl } from "../DownloadControl";
+import { localOnlyProps } from "../app/remote";
 import { onToolDownloaded } from "../downloads";
 import {
   installCommands,
@@ -16,7 +17,7 @@ import {
   versionFromPath,
 } from "../lib/binaries";
 
-export function Binaries({ overview, focus }: { overview: Overview; focus?: string }) {
+export function Binaries({ overview, focus, remote }: { overview: Overview; focus?: string; remote: boolean }) {
   const [tools, setTools] = useState<ToolInfo[]>([]);
   const [loaded, setLoaded] = useState(false);
   const load = () =>
@@ -39,6 +40,7 @@ export function Binaries({ overview, focus }: { overview: Overview; focus?: stri
             overview={overview}
             focused={focus === name}
             onTools={setTools}
+            remote={remote}
           />
         ))}
     </div>
@@ -51,12 +53,14 @@ function ToolCard({
   overview,
   focused,
   onTools,
+  remote,
 }: {
   name: string;
   info?: ToolInfo;
   overview: Overview;
   focused: boolean;
   onTools: (tools: ToolInfo[]) => void;
+  remote: boolean;
 }) {
   const [candidates, setCandidates] = useState<ToolCandidate[] | null>(null);
   const [error, setError] = useState("");
@@ -133,7 +137,13 @@ function ToolCard({
     <article className="card tool-card" id={`tool-${name}`} ref={ref} aria-current={focused || undefined}>
       <h2>{name}</h2>
       {missing ? (
-        <MissingTool name={name} platform={platform} offer={info?.download} onBrowse={() => setCustomOpen(true)} />
+        <MissingTool
+          name={name}
+          platform={platform}
+          offer={info?.download}
+          onBrowse={() => setCustomOpen(true)}
+          remote={remote}
+        />
       ) : (
         <p className={info?.error ? "error-text" : "muted"}>
           {info?.error && info.path ? `⚠ ${info.error}` : headline}
@@ -182,7 +192,12 @@ function ToolCard({
                 <RowMenu
                   label={`Actions for ${candidate.path}`}
                   items={[
-                    { label: revealLabel(platform), onSelect: () => void reveal(candidate.path) },
+                    {
+                      label: revealLabel(platform),
+                      disabled: remote,
+                      title: remote ? "Only available on Local" : undefined,
+                      onSelect: () => void reveal(candidate.path),
+                    },
                     {
                       label: "Remove",
                       danger: true,
@@ -212,7 +227,9 @@ function ToolCard({
             aria-label={`${name} path`}
             onChange={(event) => setCustomPath(event.target.value)}
           />
-          <button onClick={() => void browse()}>Browse…</button>
+          <button {...localOnlyProps(remote)} onClick={() => void browse()}>
+            Browse…
+          </button>
           <button
             className="primary"
             disabled={busy || !customPath.trim()}
@@ -314,11 +331,13 @@ function MissingTool({
   platform,
   offer,
   onBrowse,
+  remote,
 }: {
   name: string;
   platform: ReturnType<typeof platformOf>;
   offer?: ToolInfo["download"];
   onBrowse: () => void;
+  remote: boolean;
 }) {
   const commands = installCommands(name, platform);
   return (
@@ -341,7 +360,10 @@ function MissingTool({
         </div>
       ))}
       <p className="muted">
-        Already installed somewhere else? <button onClick={onBrowse}>Choose file…</button>
+        Already installed somewhere else?{" "}
+        <button {...localOnlyProps(remote)} onClick={onBrowse}>
+          Choose file…
+        </button>
       </p>
     </div>
   );

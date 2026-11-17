@@ -1,7 +1,6 @@
 import { useEffect, useReducer, useState } from "react";
 import { Service, onNavigation, onSettingsChanged } from "../api";
 import { parseSettingsParam } from "../lib/binaries";
-import { isActive } from "../lib/filter";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { ApprovalDialog, useApprovals } from "../ApprovalDialog";
 import { PromptDialog } from "../PromptDialog";
@@ -13,6 +12,7 @@ import { useOverview } from "../useOverview";
 import { useContexts } from "../useContexts";
 import { AppHeader } from "./AppHeader";
 import { ConnectionBanner } from "./ConnectionBanner";
+import { quitDescription } from "./remote";
 import { shortcutAction } from "./shortcuts";
 
 type Navigation = { screen: "tunnels" | "editor" | "profiles" | "groups" | "settings"; param?: string };
@@ -30,6 +30,15 @@ export function App() {
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const [quitCount, setQuitCount] = useState(0);
   const [editorDirty, setEditorDirty] = useState(false);
+  const remote = contexts?.active !== "local";
+  const requestQuit = () => {
+    Service.LocalActiveCount()
+      .then((count) => {
+        if (count > 0) setQuitCount(count);
+        else Service.Quit();
+      })
+      .catch(() => Service.Quit());
+  };
   const open = (screen: string, param = "") => {
     if (screen === "tunnels" && param.startsWith("select:")) setSelected(param.slice(7));
     navigate({ screen: screen as Navigation["screen"], param });
@@ -64,11 +73,7 @@ export function App() {
       if (action === "quick") setQuick(true);
       if (action === "settings") open("settings");
       if (action === "toggle" && selected) Service.Toggle(selected).finally(refresh);
-      if (action === "quit") {
-        const count = (overview?.tunnels ?? []).filter((view) => isActive(view.status.state)).length;
-        if (count) setQuitCount(count);
-        else Service.Quit();
-      }
+      if (action === "quit") requestQuit();
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
@@ -111,6 +116,8 @@ export function App() {
           group={group}
           onGroup={setGroup}
           query={query}
+          remote={remote}
+          activeContext={contexts.active}
         />
       )}
       {nav.screen === "editor" && (
@@ -135,6 +142,7 @@ export function App() {
           item={nav.screen === "settings" ? parseSettingsParam(nav.param).item : nav.param}
           onBack={() => open("tunnels")}
           refresh={refresh}
+          remote={remote}
         />
       )}
       {quick && (
@@ -163,7 +171,10 @@ export function App() {
       <ConfirmDialog
         open={quitCount > 0}
         title="Quit devt-tunnel?"
-        description={`${quitCount} running ${quitCount === 1 ? "tunnel" : "tunnels"} will be stopped.`}
+        description={quitDescription(
+          quitCount,
+          (contexts.contexts ?? []).some((context) => context.name !== "local"),
+        )}
         confirmLabel="Stop and quit"
         busyLabel="Quitting…"
         tone="primary"

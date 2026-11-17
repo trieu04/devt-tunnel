@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Overview, Service, TunnelView, onLogsAppended, openURL } from "../api";
+import type { LocalForward } from "../../bindings/github.com/trieu04/devt-tunnel/internal/host/models";
 import { AgentBadge, EphemeralTag } from "../AgentBadge";
 import { AnsiText } from "../AnsiText";
 import { SaveTunnelDialog } from "../SaveTunnelDialog";
@@ -33,6 +34,8 @@ export function TunnelsScreen({
   group: requestedGroup,
   onGroup,
   query,
+  remote,
+  activeContext,
 }: {
   overview: Overview;
   selectedId: string | null;
@@ -42,10 +45,14 @@ export function TunnelsScreen({
   group: string | null;
   onGroup: (group: string | null) => void;
   query: string;
+  remote: boolean;
+  activeContext: string;
 }) {
   const [saving, setSaving] = useState<TunnelView | null>(null);
   const [view, setView] = useState<ViewFilter>("all");
   const [error, setError] = useState("");
+  const [localForwards, setLocalForwards] = useState<Record<string, LocalForward>>({});
+  const [forwardToast, setForwardToast] = useState<LocalForward | null>(null);
   const [now, setNow] = useState(Date.now());
   const [sshInfo, setSSHInfo] = useState<{ path: string; hosts: { alias: string }[] }>({
     path: "~/.ssh/config",
@@ -96,6 +103,23 @@ export function TunnelsScreen({
     return () => window.removeEventListener("keydown", moveSelection);
   }, [visible, selected, onSelect]);
 
+  const forwardToLocal = async (tunnelID: string, listen: string) => {
+    const key = `${tunnelID}\u0000${listen}`;
+    const existing = localForwards[key];
+    if (existing) {
+      const href = localWebURL(existing.listen);
+      if (href) await openURL(href);
+      return;
+    }
+    setError("");
+    try {
+      const result = await Service.ForwardToLocal(tunnelID, listen);
+      setLocalForwards((current) => ({ ...current, [key]: result }));
+      setForwardToast(result);
+    } catch (reason) {
+      setError(String(reason));
+    }
+  };
   const run = (operation: Promise<unknown>) => {
     setError("");
     operation.catch((reason) => setError(String(reason))).finally(refresh);
@@ -105,6 +129,24 @@ export function TunnelsScreen({
 
   return (
     <div className="tunnels-layout">
+      {forwardToast && (
+        <div className="banner">
+          <span>Forwarded to Local at {forwardToast.listen}.</span>
+          <span className="actions">
+            <button
+              onClick={() => {
+                const href = localWebURL(forwardToast.listen);
+                if (href) void openURL(href);
+              }}
+            >
+              Open
+            </button>
+            <button aria-label="Dismiss forwarded endpoint" onClick={() => setForwardToast(null)}>
+              ×
+            </button>
+          </span>
+        </div>
+      )}
       {overview.configError && <div className="banner banner-error">{overview.configError}</div>}
       {error && <div className="banner banner-error">{error}</div>}
       <div className="body tunnel-workspace">
@@ -209,6 +251,10 @@ export function TunnelsScreen({
                 onFavorite={() => run(Service.SetFavorite(item.tunnel.id, !item.tunnel.favorite))}
                 onVault={() => onNavigate("settings", "vault")}
                 onEdit={() => onNavigate("editor", `edit:${item.tunnel.id}`)}
+                remote={remote}
+                activeContext={activeContext}
+                localForwards={localForwards}
+                onForwardToLocal={forwardToLocal}
               />
             ))
           )}
@@ -396,6 +442,10 @@ function TunnelRow({
   onFavorite,
   onVault,
   onEdit,
+  remote,
+  activeContext,
+  localForwards,
+  onForwardToLocal,
 }: {
   view: TunnelView;
   selected: boolean;
@@ -407,6 +457,10 @@ function TunnelRow({
   onFavorite: () => void;
   onVault: () => void;
   onEdit: () => void;
+  remote: boolean;
+  activeContext: string;
+  localForwards: Record<string, LocalForward>;
+  onForwardToLocal: (tunnelID: string, listen: string) => Promise<void>;
 }) {
   const forwards = displayForwards(view);
   const [expanded, setExpanded] = useState(forwards.length > 0 || !!view.status.error);
@@ -486,6 +540,11 @@ function TunnelRow({
                 label={forwardLabel(forward.kind, forward.bind)}
                 href={forward.bindHref}
                 className="forward-bind"
+                remoteLocal={remote && forward.bindLocal && view.status.state === "running"}
+                contextual={remote}
+                contextName={activeContext}
+                forwarded={localForwards[`${view.tunnel.id}\u0000${forward.bind}`]}
+                onForward={() => onForwardToLocal(view.tunnel.id, forward.bind)}
               />
               <span className="forward-arrow">→</span>
               <ForwardEndpoint
@@ -493,10 +552,15 @@ function TunnelRow({
                 label={forwardLabel(forward.kind, forward.target)}
                 href={forward.targetHref}
                 className="forward-target"
+                remoteLocal={remote && forward.targetLocal && view.status.state === "running"}
+                contextual={remote}
+                contextName={activeContext}
+                forwarded={localForwards[`${view.tunnel.id}\u0000${forward.target}`]}
+                onForward={() => onForwardToLocal(view.tunnel.id, forward.target)}
               />
               <button
                 className="icon-button"
-                aria-label={`Copy ${forward.copy}`}
+                aria-label={`Copy ${remote ? `${activeContext}: ` : ""}${forward.copy}`}
                 onClick={() => navigator.clipboard.writeText(forward.copy)}
               >
                 <CopyGlyph />
@@ -804,6 +868,8 @@ type DisplayForward = {
   copy: string;
   bindHref?: string;
   targetHref?: string;
+  bindLocal?: boolean;
+  targetLocal?: boolean;
 };
 
 function displayForwards(view: TunnelView): DisplayForward[] {
@@ -820,8 +886,10 @@ function displayForwards(view: TunnelView): DisplayForward[] {
             ? "SOCKS5 proxy through the SSH host"
             : "Local forward: listens here, reaches the target through the tunnel",
       copy: forward.bind,
-      bindHref: forward.kind === "L" ? localWebURL(forward.bind) : undefined,
+      bindHref: forward.kind === "L" || forward.kind === "D" ? localWebURL(forward.bind) : undefined,
       targetHref: forward.kind === "R" ? localWebURL(forward.target || "") : undefined,
+      bindLocal: forward.kind === "L" || forward.kind === "D",
+      targetLocal: forward.kind === "R",
     }));
   if (tunnel.type === "cloudflared" && tunnel.cloudflared) {
     const source = tunnel.cloudflared.url || "Local service";
@@ -836,6 +904,7 @@ function displayForwards(view: TunnelView): DisplayForward[] {
         copy: source,
         bindHref: inferredWebURL(source, "http", true),
         targetHref: inferredWebURL(target, "https"),
+        bindLocal: true,
       },
     ];
   }
@@ -852,6 +921,7 @@ function displayForwards(view: TunnelView): DisplayForward[] {
         copy: tunnel.ngrok.addr || target,
         bindHref: kind === "HTTP" ? inferredWebURL(source, "http", true) : undefined,
         targetHref: kind === "HTTP" ? inferredWebURL(target, "https") : undefined,
+        bindLocal: true,
       },
     ];
   }
@@ -879,14 +949,35 @@ function ForwardEndpoint({
   label,
   href,
   className,
+  remoteLocal = false,
+  contextual = false,
+  contextName = "local",
+  forwarded,
+  onForward,
 }: {
   value: string;
   label: string;
   href?: string;
   className: string;
+  remoteLocal?: boolean;
+  contextual?: boolean;
+  contextName?: string;
+  forwarded?: LocalForward;
+  onForward?: () => Promise<void>;
 }) {
   const resolvedHref = href || webURL(value);
   const classes = `mono forward-endpoint ${className}`;
+  if (remoteLocal)
+    return (
+      <span className={`forward-endpoint-control ${className}`}>
+        <span className="mono forward-endpoint" title={`${contextName}: ${value}`}>
+          {contextName}: {label}
+        </span>
+        <button className="small-button" onClick={() => void onForward?.()}>
+          {forwarded ? "Open" : "Forward to Local"}
+        </button>
+      </span>
+    );
   return resolvedHref ? (
     <a
       className={classes}
@@ -897,11 +988,11 @@ function ForwardEndpoint({
         void openURL(resolvedHref);
       }}
     >
-      {label}
+      {contextual ? `${contextName}: ${label}` : label}
     </a>
   ) : (
     <span className={classes} title={value}>
-      {label}
+      {contextual ? `${contextName}: ${label}` : label}
     </span>
   );
 }
