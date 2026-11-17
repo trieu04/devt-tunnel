@@ -44,6 +44,15 @@ func SettingsFile() (string, error) {
 	return filepath.Join(filepath.Dir(path), "settings.toml"), nil
 }
 
+// ContextsFile returns contexts.toml next to settings.toml.
+func ContextsFile() (string, error) {
+	path, err := SettingsFile()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(path), "contexts.toml"), nil
+}
+
 // StateDir returns the directory for runtime state.
 func StateDir() (string, error) {
 	if override := os.Getenv("DEVT_TUNNEL_STATE_DIR"); override != "" {
