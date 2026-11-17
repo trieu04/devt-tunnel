@@ -23,7 +23,8 @@ Non-goals: team management or accounts; isolating a hostile agent running as the
  internal/host             │                  devt-tunnel mcp serve
        │                   │                    │
        └───────────────────┴──── JSON-RPC ──────┘
-                           │     local socket, same user only
+                           │     local same-user socket
+                           │     or GUI/CLI SSH stdio context
                            ▼
  ┌─ devt-tunnel daemon (no Wails, no GUI libraries) ─────────────────────────┐
  │  internal/control  API server, client identity, event stream     │
@@ -37,7 +38,7 @@ Non-goals: team management or accounts; isolating a hostile agent running as the
    ssh · cloudflared · ngrok · command ──► devt-tunnel-askpass
 ```
 
-`tunnels.toml` stays the source of saved definitions. The daemon is its only writer in normal use; `config.Store` detects hand edits and returns `ErrConflict`.
+`tunnels.toml` stays the source of saved definitions. The daemon is its only writer in normal use; `config.Store` detects hand edits and returns `ErrConflict`. A remote context does not expose a listener: the GUI or CLI runs `ssh -T DEST devt-tunnel daemon dial-stdio`, and the server-side helper forwards protocol bytes to that user's local socket. MCP is refused on this transport; see [remote.md](remote.md).
 
 ## Why a daemon
 
@@ -99,13 +100,13 @@ Per-session caps are resource controls, not protection against many clients.
 
 `auto` takes a port from `agent.port_range` (default `20000-20999`) that no tunnel uses and that is free, and binds only to `127.0.0.1`. If another process takes it first, `ExitOnForwardFailure=yes` ends the attempt and the engine retries with a new port, up to 3 times. Agent-chosen explicit binds cannot use any saved tunnel's listen port, even when that tunnel is stopped. This is a registry reservation, not an OS one.
 
-## Local API
+## Control API and transports
 
-JSON-RPC 2.0, one message per line, over a Unix socket. `internal/api` holds the shared types and `internal/api.Methods` is the tested method registry. New fields are additive; a breaking change raises `apiVersion`.
+JSON-RPC 2.0 uses one message per line. `internal/api` holds the shared types and `internal/api.Methods` is the tested method registry. New fields are additive; a breaking change raises `apiVersion`.
 
-- **Location:** `$XDG_RUNTIME_DIR/devt-tunnel/ctl.sock` on Linux when set, otherwise `<state dir>/run/ctl.sock`, in a `0700` directory. Paths over about 100 bytes fall back to a per-user directory under the OS temp directory.
-- **Authorization:** directory permissions plus a peer UID check on Unix; the per-user directory ACL on Windows, which still needs native testing.
-- **Handshake:** `daemon.hello {apiVersion, client: {kind, name, version, session?}}` returns `{apiVersion, daemonVersion, pid, session}`. `kind` selects the policy and is self-declared, see [Threat model](#threat-model). An incompatible hello permits only `daemon.status` and `daemon.shutdown`.
+- **Local transport:** a same-user socket at `$XDG_RUNTIME_DIR/devt-tunnel/ctl.sock` on Linux when set, otherwise `<state dir>/run/ctl.sock`, in a `0700` directory. Paths over about 100 bytes fall back to a per-user directory under the OS temp directory. Authorization is directory permissions plus a peer UID check on Unix, or the per-user directory ACL on Windows, which still needs native testing.
+- **Remote transport:** the app and CLI may run `daemon dial-stdio` through the system `ssh` binary. The helper starts the server daemon on demand and forwards bytes to its local socket. Nothing listens on the network, and SSH login as that user remains the authorization boundary. MCP clients are refused.
+- **Handshake:** `daemon.hello {apiVersion, client: {kind, name, version, session?, origin?}}` returns `{apiVersion, daemonVersion, pid, session}`. The optional self-declared SSH origin records transport, context and client host for audit. `kind` selects the policy and is self-declared, see [Threat model](#threat-model). An incompatible hello permits only `daemon.status` and `daemon.shutdown`.
 - **Errors:** JSON-RPC errors carry `data.kind`, defined in `internal/api`.
 - **Secrets:** values enter only through `secret.set` or a credential-bearing `prompt.answer`. Neither returns a value, and request parameters are never logged.
 
@@ -214,7 +215,7 @@ The terminal code only slows an agent with shell access; see below.
 
 ## Audit and log redaction
 
-`audit.jsonl` in the state directory is synced on append. Events hold time, actor, action, ids, fingerprint, decision, scope and result; never argv, purpose, summary, log content or secret values.
+`audit.jsonl` in the state directory is synced on append. Events hold time, actor (including an optional self-declared SSH origin), action, ids, fingerprint, decision, scope and result; never argv, purpose, summary, log content or secret values.
 
 - Open, ephemeral, save and promotion admission is audited first, and an audit failure refuses the operation. These records are write-ahead, so a later storage failure can leave one without a matching change.
 - Audit errors never block releasing a tunnel or a person's stop.
@@ -245,7 +246,7 @@ Accepted by the project owner on 2026-11-04.
 | # | Decision | Consequence |
 |---|---|---|
 | C1 | An on-demand daemon replaces "one process, no daemon" | The GUI, CLI and MCP are all clients |
-| C2 | "Central" means per user, per machine | No remote transport yet; a headless server is a [later stage](../roadmap.md#later-headless-servers), and a team product would need its own design |
+| C2 | "Central" means per user, per machine | SSH contexts can select another machine's per-user daemon without making it multi-user; a team product would still need its own design |
 | C3 | ⌘Q keeps stopping everything, including CLI and agent tunnels | The tray could later add "Close app, keep tunnels" |
 | C4 | Public exposure by an agent always needs a person | Unattended agents cannot publish local services |
 | C5 | The CLI is named `devt-tunnel` and uses `cobra` | `devt-tunnel-desktop` is the app |

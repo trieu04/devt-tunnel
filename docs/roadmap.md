@@ -95,9 +95,19 @@ Unsigned builds, the release workflow, deb/rpm contents, the update notice and b
 
 ## Later: headless servers
 
-Not part of the milestones above. Run `devt-tunnel` on a headless server and manage it through its daemon socket, similar to `docker context`. The API has no remote transport today, so this needs its own design for reaching the socket and for authorization: proposed in [design/remote.md](design/remote.md).
+Not part of the milestones above. SSH remote contexts are implemented as designed in [design/remote.md](design/remote.md): the app and CLI can manage a server daemon through `ssh -T … devt-tunnel daemon dial-stdio`, without opening a network listener. Remaining work is packaging groundwork and native acceptance.
 
-Groundwork when this starts:
+Open native acceptance, against a real Linux server over SSH with `ProxyJump`:
+
+- Add the server and accept its host key in the app dialog, with no terminal.
+- Start a tunnel on the server, read its logs, and answer one of its prompts.
+- Use **Forward to Local** and open the endpoint.
+- Drop the network and see `reconnecting`, then recovery; confirm the tunnel is still running on the server.
+- Run mismatched client and server builds with the same API.
+- See a local MCP approval appear while the remote context is active.
+- Run `devt-tunnel -c prod ls` with `ControlPersist`.
+
+Remaining groundwork:
 
 - **Exit test:** on Linux with no GTK or display, one `devt-tunnel` binary adds and starts an SSH forward, answers a host-key prompt on the TTY, connects, reads logs and stops. Without Secret Service, secret-free tunnels work and tunnels with secrets report `keyring_unavailable`.
 - **Standalone archives:** `build-cli.yml` packs only `devt-tunnel`, but the daemon also needs `devt-tunnel-askpass` for SSH prompts.

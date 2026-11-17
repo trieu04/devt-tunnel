@@ -1,10 +1,10 @@
 # Remote: managing a server from the desktop app
 
-Status: proposed. Implements [Later: headless servers](../roadmap.md#later-headless-servers). Builds on [control-plane.md](control-plane.md) and [cli.md](cli.md).
+Status: implemented except native acceptance, which remains in [Later: headless servers](../roadmap.md#later-headless-servers). Builds on [control-plane.md](control-plane.md) and [cli.md](cli.md).
 
 ## Goal
 
-A tunnel that must run on a server (a jump box, a CI runner, a home server) is today started from a bare `ssh` session with a stray `ssh -L` or `cloudflared`, and nothing tracks it. `devt-tunnel` can already run headless on that server, but only a shell on the server can reach its daemon: the API listens only on a same-user Unix socket.
+Before remote contexts, a tunnel that had to run on a server (a jump box, a CI runner, a home server) was started from a bare `ssh` session with a stray `ssh -L` or `cloudflared`, and nothing tracked it. The daemon still listens only on its same-user socket; remote contexts now bridge the existing API to that socket through SSH stdio.
 
 The core of this feature is the **desktop app**: from a laptop, a person picks a server in the header and works with its tunnels on the same screens they use locally. They can add, start, stop, read logs, answer prompts, and manage profiles, groups and secrets. The CLI gets the same reach through `--context`, built on the same transport, for scripts and terminals.
 
@@ -283,14 +283,7 @@ The app is the main consumer, so it comes before the CLI surface. The CLI's `con
    - `--context`/`-c` and the `context` commands.
    - The `context` field in JSON, local-only refusals, control-sequence stripping and `client.origin`.
    - Regenerate the CLI reference and add a `docs/cli/contexts.md` guide.
-5. **Acceptance:** in the native app, against a real Linux server over SSH with `ProxyJump`:
-   - Add the server and accept its host key in the dialog, with no terminal.
-   - Start a tunnel on the server, read its logs, and answer one of its prompts.
-   - Use Forward to Local and open the endpoint.
-   - Drop the network and see `reconnecting`, then recovery. The tunnel is still running on the server.
-   - Run mismatched builds with the same API.
-   - See a local MCP approval appear while `prod` is active.
-   - Run `devt-tunnel -c prod ls` with `ControlPersist`.
+5. **Acceptance:** native checks against a real Linux server remain open in the [roadmap](../roadmap.md#later-headless-servers).
 
 ## Decisions
 

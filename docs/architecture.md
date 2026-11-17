@@ -4,7 +4,7 @@ Stack, per-OS details and validation are in [platform.md](platform.md).
 
 ## Control plane
 
-An on-demand per-user daemon owns the registry, supervisor and prompts, and "the app" below means the daemon. The GUI, the `devt-tunnel` CLI and the MCP server are clients of one local API. See [design/control-plane.md](design/control-plane.md).
+An on-demand per-user daemon owns the registry, supervisor and prompts, and "the app" below means the daemon. The GUI, the `devt-tunnel` CLI and the MCP server are clients of the same control API. Local clients use the same-user socket; the GUI and CLI can also carry that API over SSH stdio to another machine's daemon through a saved context. MCP remains local-only. See [design/control-plane.md](design/control-plane.md) and [design/remote.md](design/remote.md).
 
 ## Process model
 
