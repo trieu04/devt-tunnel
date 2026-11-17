@@ -41,6 +41,7 @@ devt-tunnel [flags]
 * [devt-tunnel check](devt-tunnel_check.md)	 - Run editor checks for a saved tunnel
 * [devt-tunnel completion](devt-tunnel_completion.md)	 - Generate a shell completion script
 * [devt-tunnel config](devt-tunnel_config.md)	 - Locate, reload or edit tunnel configuration
+* [devt-tunnel context](devt-tunnel_context.md)	 - Manage local names for remote daemons
 * [devt-tunnel daemon](devt-tunnel_daemon.md)	 - Control the per-user daemon
 * [devt-tunnel deny](devt-tunnel_deny.md)	 - Deny a pending MCP request
 * [devt-tunnel docs](devt-tunnel_docs.md)	 - Read embedded offline guides

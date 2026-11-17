@@ -79,4 +79,4 @@ devt-tunnel help add ssh
 devt-tunnel man --dir ./man
 ```
 
-`devt-tunnel completion` also supports bash, fish and powershell. Tab completion never starts a daemon. The [command reference](reference/devt-tunnel.md) is generated from the command definitions.
+`devt-tunnel completion` also supports bash, fish and powershell. Tab completion never starts a daemon. To manage a daemon on another machine, continue with [Remote contexts](contexts.md). The [command reference](reference/devt-tunnel.md) is generated from the command definitions.

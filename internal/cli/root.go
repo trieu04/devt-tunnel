@@ -180,24 +180,8 @@ func (a *app) client(ctx context.Context) (*client.Client, error) {
 	dialCtx, cancel := context.WithTimeout(ctx, dialTimeout)
 	defer cancel()
 	if item != nil {
-		command := item.Command
-		if command == "" {
-			command = corecontexts.DefaultCommand
-		}
-		ssh := &client.SSHTarget{
-			Context: item.Name, Destination: item.SSH, Command: command,
-			NoStart: a.noDaemonStart,
-		}
-		if !a.remoteInteractive() {
-			ssh.Options = append(ssh.Options, "BatchMode=yes")
-		} else {
-			ssh.Stderr = a.io.Err
-		}
-		a.conn, err = client.DialTarget(dialCtx, client.Target{SSH: ssh}, a.info())
-		if err != nil {
-			return nil, a.remoteFailure(err, *item)
-		}
-		return a.conn, nil
+		a.conn, err = a.dialRemote(dialCtx, *item)
+		return a.conn, err
 	}
 	socket, err := platform.ControlSocket()
 	if err != nil {
@@ -216,6 +200,27 @@ func (a *app) client(ctx context.Context) (*client.Client, error) {
 		return nil, &daemonError{err}
 	}
 	return a.conn, nil
+}
+
+func (a *app) dialRemote(ctx context.Context, item corecontexts.Context) (*client.Client, error) {
+	command := item.Command
+	if command == "" {
+		command = corecontexts.DefaultCommand
+	}
+	ssh := &client.SSHTarget{
+		Context: item.Name, Destination: item.SSH, Command: command,
+		NoStart: a.noDaemonStart,
+	}
+	if !a.remoteInteractive() {
+		ssh.Options = append(ssh.Options, "BatchMode=yes")
+	} else {
+		ssh.Stderr = a.io.Err
+	}
+	connected, err := client.DialTarget(ctx, client.Target{SSH: ssh}, a.info())
+	if err != nil {
+		return nil, a.remoteFailure(err, item)
+	}
+	return connected, nil
 }
 
 func (a *app) selectedContext() (*corecontexts.Context, error) {
