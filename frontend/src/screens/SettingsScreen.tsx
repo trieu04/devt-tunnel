@@ -3,16 +3,18 @@ import type { Kind } from "../../bindings/github.com/trieu04/devt-tunnel/interna
 import { onSettingsChanged, Overview, Service } from "../api";
 import { SHORTCUTS } from "../app/shortcuts";
 import { Binaries } from "./BinariesSettings";
+import { ContextsSettings } from "./ContextsSettings";
 import { McpSettings } from "./McpSettings";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { BackGlyph } from "../parts";
 import { GroupsScreen } from "./GroupsScreen";
 import { ProfilesScreen } from "./ProfilesScreen";
 
-type Page = "mcp" | "general" | "vault" | "profiles" | "groups" | "ssh" | "binaries" | "shortcuts";
+type Page = "mcp" | "general" | "contexts" | "vault" | "profiles" | "groups" | "ssh" | "binaries" | "shortcuts";
 
 const PAGES: [Page, string][] = [
   ["general", "General"],
+  ["contexts", "Contexts"],
   ["mcp", "MCP"],
   ["vault", "Vault"],
   ["profiles", "Profiles"],
@@ -68,6 +70,7 @@ export function SettingsScreen({
         </nav>
         <section className={`settings-page ${organizing ? "settings-page-organize" : ""}`}>
           {page === "general" && <General overview={overview} />}
+          {page === "contexts" && <ContextsSettings initial={organizeItem} />}
           {page === "mcp" && <McpSettings />}
           {page === "vault" && <Vault overview={overview} />}
           {page === "profiles" && (

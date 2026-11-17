@@ -125,6 +125,8 @@ func (f *fakeDaemon) Call(_ context.Context, method string, params, result any) 
 	case "approval.decide":
 		p := params.(api.DecideApprovalParams)
 		*(result.(*api.Approval)) = api.Approval{ID: p.ID, Status: "approved", Scope: p.Scope}
+	case "ssh.hosts":
+		*(result.(*api.SSHHostList)) = api.SSHHostList{ConfigPath: f.overview.ConfigPath}
 	case "settings.getAgent":
 		*(result.(*settings.Agent)) = settings.DefaultAgent()
 	case "audit.read":

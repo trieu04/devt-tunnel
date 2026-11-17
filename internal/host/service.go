@@ -710,6 +710,14 @@ func (s *Service) SSHHosts(profileID string) api.SSHHostList {
 	return hosts
 }
 
+func (s *Service) LocalSSHHosts() api.SSHHostList {
+	hosts, err := callLocal[api.SSHHostList](s, "ssh.hosts", api.SSHParams{})
+	if err != nil {
+		log.Printf("read local SSH hosts: %v", err)
+	}
+	return hosts
+}
+
 func (s *Service) ResolveSSHHost(alias, profileID string) (sshconfig.Resolved, error) {
 	return call[sshconfig.Resolved](s, "ssh.resolve", api.SSHParams{Alias: alias, ProfileID: profileID})
 }

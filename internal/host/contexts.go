@@ -359,6 +359,7 @@ func (s *Service) SaveContext(item corecontexts.Context, previousName string) er
 	if err := corecontexts.Validate(item); err != nil {
 		return err
 	}
+	activeName := s.Contexts().Active
 	s.mu.Lock()
 	store := s.contextStore
 	s.mu.Unlock()
@@ -381,10 +382,14 @@ func (s *Service) SaveContext(item corecontexts.Context, previousName string) er
 		}
 		return fmt.Errorf("unknown context %q", previousName)
 	})
-	if err == nil {
-		s.contextChanged(s.Contexts().Active)
+	if err != nil {
+		return err
 	}
-	return err
+	if previousName != "" && activeName == previousName {
+		return s.SwitchContext(item.Name)
+	}
+	s.contextChanged(s.Contexts().Active)
+	return nil
 }
 
 func (s *Service) DeleteContext(name string) error {

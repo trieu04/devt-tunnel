@@ -142,6 +142,10 @@ export function ListSecrets(): $CancellablePromise<api$0.SecretView[] | null> {
     return $Call.ByID(4286835157);
 }
 
+export function LocalSSHHosts(): $CancellablePromise<api$0.SSHHostList> {
+    return $Call.ByID(52193778);
+}
+
 export function Logs(id: string): $CancellablePromise<string[] | null> {
     return $Call.ByID(999700435, id);
 }

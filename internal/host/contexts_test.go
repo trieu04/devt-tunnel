@@ -41,8 +41,14 @@ func TestServiceRoutesActiveAndLocalOnlyCalls(t *testing.T) {
 	if _, err := s.ListApprovals(); err != nil {
 		t.Fatal(err)
 	}
+	if hosts := s.LocalSSHHosts(); hosts.ConfigPath != "local.toml" {
+		t.Fatalf("local SSH hosts = %+v", hosts)
+	}
 	if len(local.recorded("approval.list")) != 1 || len(remote.recorded("approval.list")) != 0 {
 		t.Fatal("local-only approval call reached remote")
+	}
+	if len(local.recorded("ssh.hosts")) != 1 || len(remote.recorded("ssh.hosts")) != 0 {
+		t.Fatal("local SSH hosts call reached remote")
 	}
 }
 
@@ -83,6 +89,28 @@ func TestSwitchContextReturnsWhileConnecting(t *testing.T) {
 	}
 	close(release)
 	eventually(t, time.Second, func() bool { return s.Contexts().State == stateConnected })
+}
+
+func TestSaveActiveContextReconnectsRenamedContext(t *testing.T) {
+	local := newFakeDaemon("local.toml")
+	s := newService(func(context.Context) (daemonClient, error) { return local, nil }, fakeAuth{}, &secret.Memory{})
+	store := contextStoreFixture(t, "prod")
+	s.configureContexts(store, filepath.Join(t.TempDir(), "app-state.json"))
+	s.remoteConnect = func(_ context.Context, item corecontexts.Context) (daemonClient, error) {
+		return newFakeDaemon(item.Name + ".toml"), nil
+	}
+	t.Cleanup(s.Shutdown)
+
+	if err := s.SwitchContext("prod"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, time.Second, func() bool { return s.Contexts().State == stateConnected })
+	if err := s.SaveContext(corecontexts.Context{Name: "production", SSH: "prod-box"}, "prod"); err != nil {
+		t.Fatal(err)
+	}
+	if view := s.Contexts(); view.Active != "production" {
+		t.Fatalf("active context after rename = %+v", view)
+	}
 }
 
 func TestServiceRecentContextsAndDeleteActive(t *testing.T) {
