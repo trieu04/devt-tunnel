@@ -1,9 +1,15 @@
 package cli
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"net"
 	"os"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 	"github.com/trieu04/devt-tunnel/internal/api"
@@ -47,6 +53,17 @@ func daemonCommand(a *app) *cobra.Command {
 	}
 	run.Flags().DurationVar(&idle, "idle-exit", idle, "Exit after idle duration; 0 disables idle exit")
 	cmd.AddCommand(run)
+	noStart := false
+	dialStdio := &cobra.Command{
+		Use:    "dial-stdio",
+		Hidden: true,
+		Args:   cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return a.dialStdio(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), noStart)
+		},
+	}
+	dialStdio.Flags().BoolVar(&noStart, "no-daemon-start", false, "Do not start the daemon automatically")
+	cmd.AddCommand(dialStdio)
 	for _, name := range []string{"status", "stop", "restart"} {
 		short, long := "Show daemon status", "Show the daemon version, API version, PID, connections and tunnel states without starting it."
 		if name == "stop" {
@@ -67,6 +84,94 @@ func daemonCommand(a *app) *cobra.Command {
 		})
 	}
 	return cmd
+}
+
+func (a *app) dialStdio(ctx context.Context, in io.Reader, out io.Writer, noStart bool) error {
+	socket, err := platform.ControlSocket()
+	if err != nil {
+		return &daemonError{err}
+	}
+	path, err := os.Executable()
+	if err != nil {
+		return &daemonError{err}
+	}
+	management, err := client.Ensure(ctx, client.EnsureOptions{
+		Socket: socket, Info: api.ClientInfo{Kind: "dial-stdio", Name: "devt-tunnel", Version: a.options.Version},
+		DaemonPath: path, NoStart: noStart,
+	})
+	if err != nil {
+		return &daemonError{err}
+	}
+	_ = management.Close()
+
+	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", socket)
+	if err != nil {
+		return &daemonError{err}
+	}
+	defer conn.Close()
+	if err := platform.CheckPeer(conn); err != nil {
+		return &daemonError{err}
+	}
+	if err := platform.CheckPrivateDir(filepath.Dir(socket)); err != nil {
+		return &daemonError{err}
+	}
+
+	reader := bufio.NewReaderSize(in, api.MaxMessageSize+1)
+	first, err := reader.ReadBytes('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	if len(first) == 0 {
+		return nil
+	}
+	if len(first) > api.MaxMessageSize {
+		return fmt.Errorf("first protocol message exceeds %d bytes", api.MaxMessageSize)
+	}
+	if requestIsMCPHello(first) {
+		var request api.Request
+		_ = json.Unmarshal(first, &request)
+		rpcErr := api.NewError(api.PolicyDenied, "MCP is not available over remote contexts")
+		if encodeErr := json.NewEncoder(out).Encode(api.Response{JSONRPC: "2.0", ID: request.ID, Error: rpcErr}); encodeErr != nil {
+			return encodeErr
+		}
+		return rpcErr
+	}
+	if _, err := conn.Write(first); err != nil {
+		return err
+	}
+
+	inputErr := make(chan error, 1)
+	go func() {
+		_, copyErr := io.Copy(conn, reader)
+		if unix, ok := conn.(*net.UnixConn); ok {
+			_ = unix.CloseWrite()
+		} else if copyErr != nil {
+			_ = conn.Close()
+		}
+		inputErr <- copyErr
+	}()
+	_, outputErr := io.Copy(out, conn)
+	_ = conn.Close()
+	select {
+	case err := <-inputErr:
+		if err != nil && !errors.Is(err, net.ErrClosed) {
+			return err
+		}
+	default:
+	}
+	if outputErr != nil && !errors.Is(outputErr, net.ErrClosed) {
+		return outputErr
+	}
+	return nil
+}
+
+func requestIsMCPHello(line []byte) bool {
+	var request api.Request
+	if json.Unmarshal(line, &request) != nil || request.Method != api.DaemonHello {
+		return false
+	}
+	var params api.HelloParams
+	return json.Unmarshal(request.Params, &params) == nil && params.Client.Kind == "mcp"
 }
 
 func (a *app) manageDaemon(ctx context.Context, command string) error {
