@@ -11,6 +11,7 @@ import { SettingsScreen } from "../screens/SettingsScreen";
 import { TunnelsScreen } from "../screens/TunnelsScreen";
 import { useOverview } from "../useOverview";
 import { useContexts } from "../useContexts";
+import { AppHeader } from "./AppHeader";
 import { ConnectionBanner } from "./ConnectionBanner";
 import { shortcutAction } from "./shortcuts";
 
@@ -24,6 +25,7 @@ export function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [group, setGroup] = useState<string | null>(null);
   const [quick, setQuick] = useState(false);
+  const [query, setQuery] = useState("");
   const [update, setUpdate] = useState<{ available: boolean; latest: string; url: string } | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const [quitCount, setQuitCount] = useState(0);
@@ -84,6 +86,15 @@ export function App() {
           </button>
         </div>
       )}
+      <AppHeader
+        contexts={contexts}
+        overview={overview}
+        dirty={editorDirty}
+        tunnelsScreen={nav.screen === "tunnels"}
+        query={query}
+        onQuery={setQuery}
+        onNavigate={open}
+      />
       <ConnectionBanner view={contexts} onEdit={() => open("settings", `contexts:${contexts.active}`)} />
       {approvalQueue.error && (
         <div className="banner banner-error" role="alert">
@@ -99,8 +110,7 @@ export function App() {
           refresh={refresh}
           group={group}
           onGroup={setGroup}
-          contexts={contexts}
-          editorDirty={editorDirty}
+          query={query}
         />
       )}
       {nav.screen === "editor" && (

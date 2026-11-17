@@ -59,6 +59,7 @@ export interface ContextView {
     "command": string;
     "state": ConnectionState;
     "lastStderr"?: string;
+    "commandNotFound"?: boolean;
     "apiVersion"?: number;
     "daemonVersion"?: string;
 }

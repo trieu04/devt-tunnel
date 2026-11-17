@@ -33,10 +33,11 @@ const (
 
 type ContextView struct {
 	corecontexts.Context
-	State         ConnectionState `json:"state"`
-	LastStderr    string          `json:"lastStderr,omitempty"`
-	APIVersion    int             `json:"apiVersion,omitempty"`
-	DaemonVersion string          `json:"daemonVersion,omitempty"`
+	State           ConnectionState `json:"state"`
+	LastStderr      string          `json:"lastStderr,omitempty"`
+	CommandNotFound bool            `json:"commandNotFound,omitempty"`
+	APIVersion      int             `json:"apiVersion,omitempty"`
+	DaemonVersion   string          `json:"daemonVersion,omitempty"`
 }
 
 type ContextsView struct {
@@ -56,16 +57,17 @@ type conn struct {
 	context   corecontexts.Context
 	connector connector
 
-	mu         sync.Mutex
-	client     daemonClient
-	generation uint64
-	err        error
-	overview   api.Overview
-	settings   api.SettingsResult
-	state      ConnectionState
-	lastStderr string
-	cancel     context.CancelFunc
-	wg         sync.WaitGroup
+	mu              sync.Mutex
+	client          daemonClient
+	generation      uint64
+	err             error
+	overview        api.Overview
+	settings        api.SettingsResult
+	state           ConnectionState
+	lastStderr      string
+	commandNotFound bool
+	cancel          context.CancelFunc
+	wg              sync.WaitGroup
 }
 
 func (s *Service) configureContexts(store *corecontexts.Store, recentPath string) {
@@ -131,7 +133,7 @@ func (s *Service) Contexts() ContextsView {
 		row := ContextView{Context: item}
 		if active != nil && active.name == item.Name {
 			active.mu.Lock()
-			row.State, row.LastStderr = active.state, active.lastStderr
+			row.State, row.LastStderr, row.CommandNotFound = active.state, active.lastStderr, active.commandNotFound
 			if active.client != nil {
 				hello := active.client.Hello()
 				row.APIVersion, row.DaemonVersion = hello.APIVersion, hello.DaemonVersion
@@ -217,7 +219,7 @@ func (s *Service) connectRemote(ctx context.Context, remote *conn) (daemonClient
 	remote.mu.Lock()
 	remote.client, remote.overview, remote.settings = c, overview, settings
 	remote.generation++
-	remote.err, remote.lastStderr, remote.state = nil, "", stateConnected
+	remote.err, remote.lastStderr, remote.commandNotFound, remote.state = nil, "", false, stateConnected
 	remote.mu.Unlock()
 	s.contextChanged(remote.name)
 	return c, nil
@@ -272,12 +274,17 @@ func (c *conn) setError(err error, reconnect bool) {
 	defer c.mu.Unlock()
 	c.err = err
 	c.state = stateUnreachable
+	c.lastStderr = err.Error()
+	c.commandNotFound = false
 	if reconnect {
 		c.state = stateReconnecting
 	}
 	var remote *client.RemoteError
 	if errors.As(err, &remote) {
-		c.lastStderr = remote.Stderr
+		if remote.Stderr != "" {
+			c.lastStderr = remote.Stderr
+		}
+		c.commandNotFound = remote.ExitCode == 127
 	}
 	var rpc *api.Error
 	if errors.As(err, &rpc) && rpc.Data.Kind == api.Incompatible {

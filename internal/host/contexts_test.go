@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trieu04/devt-tunnel/internal/askpass"
+	"github.com/trieu04/devt-tunnel/internal/client"
 	corecontexts "github.com/trieu04/devt-tunnel/internal/core/contexts"
 	"github.com/trieu04/devt-tunnel/internal/core/secret"
 )
@@ -123,6 +124,14 @@ func TestShutdownDoesNotStopRemoteDaemon(t *testing.T) {
 	s.Shutdown()
 	if len(remote.recorded("daemon.shutdown")) != 0 || len(local.recorded("daemon.shutdown")) != 1 {
 		t.Fatalf("shutdown calls local=%d remote=%d", len(local.recorded("daemon.shutdown")), len(remote.recorded("daemon.shutdown")))
+	}
+}
+
+func TestRemoteCommandNotFoundState(t *testing.T) {
+	remote := &conn{state: stateConnecting}
+	remote.setError(&client.RemoteError{Context: "prod", Destination: "prod-box", ExitCode: 127, Stderr: "not found"}, false)
+	if remote.state != stateUnreachable || !remote.commandNotFound || remote.lastStderr != "not found" {
+		t.Fatalf("remote state = %+v", remote)
 	}
 }
 
