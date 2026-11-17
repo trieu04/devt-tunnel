@@ -96,7 +96,7 @@ func (a *app) dialStdio(ctx context.Context, in io.Reader, out io.Writer, noStar
 		return &daemonError{err}
 	}
 	management, err := client.Ensure(ctx, client.EnsureOptions{
-		Socket: socket, Info: api.ClientInfo{Kind: "dial-stdio", Name: "devt-tunnel", Version: a.options.Version},
+		Socket: socket, Info: api.ClientInfo{Kind: "cli", Name: "dial-stdio", Version: a.options.Version},
 		DaemonPath: path, NoStart: noStart,
 	})
 	if err != nil {
