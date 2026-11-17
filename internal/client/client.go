@@ -49,16 +49,26 @@ func DialManagement(ctx context.Context, socket string, info api.ClientInfo) (*C
 }
 
 func dialManagement(ctx context.Context, socket string, info api.ClientInfo, checkPeer func(net.Conn) error) (*Client, error) {
-	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", socket)
+	return dialManagementWith(ctx, info, func(ctx context.Context) (net.Conn, error) {
+		conn, err := (&net.Dialer{}).DialContext(ctx, "unix", socket)
+		if err != nil {
+			return nil, err
+		}
+		if err = checkPeer(conn); err != nil {
+			conn.Close()
+			return nil, err
+		}
+		if err = platform.CheckPrivateDir(filepath.Dir(socket)); err != nil {
+			conn.Close()
+			return nil, err
+		}
+		return conn, nil
+	})
+}
+
+func dialManagementWith(ctx context.Context, info api.ClientInfo, dial func(context.Context) (net.Conn, error)) (*Client, error) {
+	conn, err := dial(ctx)
 	if err != nil {
-		return nil, err
-	}
-	if err = checkPeer(conn); err != nil {
-		conn.Close()
-		return nil, err
-	}
-	if err = platform.CheckPrivateDir(filepath.Dir(socket)); err != nil {
-		conn.Close()
 		return nil, err
 	}
 	c := &Client{conn: conn, done: make(chan struct{}), pending: map[string]chan api.Response{}, events: make(chan api.Event, 64)}
