@@ -18,6 +18,7 @@ import (
 	"github.com/trieu04/devt-tunnel/internal/api"
 	"github.com/trieu04/devt-tunnel/internal/client"
 	"github.com/trieu04/devt-tunnel/internal/core/checks"
+	corecontexts "github.com/trieu04/devt-tunnel/internal/core/contexts"
 	"github.com/trieu04/devt-tunnel/internal/core/importer"
 	"github.com/trieu04/devt-tunnel/internal/core/model"
 	"github.com/trieu04/devt-tunnel/internal/core/secret"
@@ -72,6 +73,11 @@ type Service struct {
 	updateClient     httpDoer
 	connect          connector
 	shutdownConnect  connector
+	remoteConnect    func(context.Context, corecontexts.Context) (daemonClient, error)
+	contextStore     *corecontexts.Store
+	recentPath       string
+	recent           []string
+	activeRemote     *conn
 	shutdownLimit    time.Duration
 	ctx              context.Context
 	cancel           context.CancelFunc
@@ -100,7 +106,17 @@ func NewService() (*Service, error) {
 		}
 		return client.DialManagement(ctx, socket, info)
 	}
-	return newServiceWithConnectors(connect, shutdownConnect, platform.NewUserAuth(), keychain), nil
+	s := newServiceWithConnectors(connect, shutdownConnect, platform.NewUserAuth(), keychain)
+	contextsPath, err := platform.ContextsFile()
+	if err != nil {
+		return nil, err
+	}
+	stateDir, err := platform.StateDir()
+	if err != nil {
+		return nil, err
+	}
+	s.configureContexts(corecontexts.NewStore(contextsPath), filepath.Join(stateDir, "app-state.json"))
+	return s, nil
 }
 
 func newService(connect connector, auth platform.UserAuth, keychain secret.Store) *Service {
@@ -114,6 +130,7 @@ func newServiceWithConnectors(connect, shutdownConnect connector, auth platform.
 		shutdownLimit: shutdownTimeout, ctx: ctx, cancel: cancel,
 		settings: api.SettingsResult{UpdateChecks: true}, updateClient: &http.Client{Timeout: 5 * time.Second},
 	}
+	s.remoteConnect = s.defaultRemoteConnector
 	initialCtx, initialCancel := context.WithTimeout(ctx, connectTimeout)
 	initial, err := s.connectClient(initialCtx)
 	initialCancel()
@@ -268,7 +285,9 @@ func (s *Service) handleEvent(c daemonClient, event api.Event) {
 		desktop.showMain()
 	case api.EventPromptAdded:
 		if event.Prompt != nil {
-			desktop.app.Event.Emit(eventPrompt, *event.Prompt)
+			prompt := *event.Prompt
+			prompt.ID = "local:" + prompt.ID
+			desktop.app.Event.Emit(eventPrompt, prompt)
 			desktop.showMain()
 		}
 	case api.EventToolDownload:
@@ -279,6 +298,44 @@ func (s *Service) handleEvent(c daemonClient, event api.Event) {
 }
 
 func callContext[R any](ctx context.Context, s *Service, method string, params any) (R, error) {
+	s.mu.Lock()
+	remote := s.activeRemote
+	s.mu.Unlock()
+	if remote == nil {
+		return callLocalContext[R](ctx, s, method, params)
+	}
+	var result R
+	remote.mu.Lock()
+	c, generation, err := remote.client, remote.generation, remote.err
+	remote.mu.Unlock()
+	if c == nil {
+		if err == nil {
+			err = errors.New("connection is not ready")
+		}
+		return result, fmt.Errorf("Cannot reach context %s: %w", remote.name, err)
+	}
+	if err = c.Call(ctx, method, params, &result); err != nil {
+		select {
+		case <-c.Done():
+			remote.mu.Lock()
+			if remote.client == c {
+				remote.client, remote.err, remote.state = nil, err, stateReconnecting
+			}
+			remote.mu.Unlock()
+		default:
+		}
+		return result, err
+	}
+	remote.mu.Lock()
+	changed := remote.client != c || remote.generation != generation
+	remote.mu.Unlock()
+	if changed {
+		return result, errConnectionChanged
+	}
+	return result, nil
+}
+
+func callLocalContext[R any](ctx context.Context, s *Service, method string, params any) (R, error) {
 	var result R
 	s.mu.Lock()
 	c := s.client
@@ -319,37 +376,80 @@ func action(s *Service, method string, params any) error {
 	return err
 }
 
+func callLocal[R any](s *Service, method string, params any) (R, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	return callLocalContext[R](ctx, s, method, params)
+}
+
+func actionLocal(s *Service, method string, params any) error {
+	_, err := callLocal[api.Empty](s, method, params)
+	return err
+}
+
 func (s *Service) Overview() api.Overview {
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	var overview api.Overview
 	s.mu.Lock()
-	c := s.client
-	generation := s.clientGeneration
+	remote := s.activeRemote
+	shortcut, shortcutErr := s.shortcut, s.shortcutErr
 	s.mu.Unlock()
-	overview, err := callContext[api.Overview](ctx, s, "config.overview", api.Empty{})
-	s.mu.Lock()
-	if err == nil && s.client == c && s.clientGeneration == generation {
-		s.overview = overview
-	} else {
-		if err == nil {
-			err = errConnectionChanged
+	if remote == nil {
+		s.mu.Lock()
+		c, generation := s.client, s.clientGeneration
+		s.mu.Unlock()
+		overview, err := callLocalContext[api.Overview](ctx, s, "config.overview", api.Empty{})
+		s.mu.Lock()
+		if err == nil && s.client == c && s.clientGeneration == generation {
+			s.overview = overview
+		} else {
+			if err == nil {
+				err = errConnectionChanged
+			}
+			overview = s.overview
+			if errors.Is(err, errConnectionChanged) && s.connectionErr == nil {
+				err = nil
+			}
 		}
-		overview = s.overview
-		if errors.Is(err, errConnectionChanged) && s.connectionErr == nil {
-			err = nil
+		if err != nil {
+			overview.ConfigError = err.Error()
 		}
+		s.mu.Unlock()
+		prefixPrompts(&overview, "local:")
+		overview.Shortcut, overview.ShortcutError = shortcut, shortcutErr
+		return overview
 	}
-	if err != nil {
+	overview, err := callContext[api.Overview](ctx, s, "config.overview", api.Empty{})
+	remote.mu.Lock()
+	if err == nil {
+		remote.overview = overview
+	} else {
+		overview = remote.overview
 		overview.ConfigError = err.Error()
 	}
-	overview.Shortcut, overview.ShortcutError = s.shortcut, s.shortcutErr
-	s.mu.Unlock()
+	remote.mu.Unlock()
+	prefixPrompts(&overview, "ctx:"+remote.name+":")
+	if localOverview, localErr := callLocalContext[api.Overview](ctx, s, "config.overview", api.Empty{}); localErr == nil {
+		s.mu.Lock()
+		s.overview = localOverview
+		s.mu.Unlock()
+		prefixPrompts(&localOverview, "local:")
+		overview.Prompts = append(overview.Prompts, localOverview.Prompts...)
+	}
+	overview.Shortcut, overview.ShortcutError = shortcut, shortcutErr
 	return overview
 }
 
+func prefixPrompts(overview *api.Overview, prefix string) {
+	for index := range overview.Prompts {
+		if !strings.HasPrefix(overview.Prompts[index].ID, prefix) {
+			overview.Prompts[index].ID = prefix + overview.Prompts[index].ID
+		}
+	}
+}
+
 func (s *Service) RevealConfig() error {
-	path, err := call[string](s, "config.path", api.Empty{})
+	path, err := callLocal[string](s, "config.path", api.Empty{})
 	if err != nil {
 		return err
 	}
@@ -358,6 +458,13 @@ func (s *Service) RevealConfig() error {
 
 func (s *Service) Shutdown() {
 	s.shutdown.Do(func() {
+		s.mu.Lock()
+		remote := s.activeRemote
+		s.activeRemote = nil
+		s.mu.Unlock()
+		if remote != nil {
+			remote.stop()
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), s.shutdownLimit)
 		defer cancel()
 		s.mu.Lock()
@@ -475,7 +582,24 @@ func (s *Service) StopOrphan(pid int) error {
 }
 
 func (s *Service) AnswerPrompt(id, value string, cancelled bool) {
-	if err := action(s, "prompt.answer", api.AnswerPromptParams{ID: id, Value: value, Cancelled: cancelled}); err != nil {
+	params := api.AnswerPromptParams{ID: id, Value: value, Cancelled: cancelled}
+	var err error
+	switch {
+	case strings.HasPrefix(id, "local:"):
+		params.ID = strings.TrimPrefix(id, "local:")
+		err = actionLocal(s, "prompt.answer", params)
+	case strings.HasPrefix(id, "ctx:"):
+		parts := strings.SplitN(id, ":", 3)
+		if len(parts) != 3 || s.Contexts().Active != parts[1] {
+			err = errors.New("prompt context is no longer active")
+		} else {
+			params.ID = parts[2]
+			err = action(s, "prompt.answer", params)
+		}
+	default:
+		err = action(s, "prompt.answer", params)
+	}
+	if err != nil {
 		log.Printf("answer prompt: %v", err)
 	}
 }
@@ -720,9 +844,7 @@ func (s *Service) WatchLogs(id string) []supervisor.LogLine {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				s.mu.Lock()
-				currentGeneration := s.clientGeneration
-				s.mu.Unlock()
+				currentGeneration := s.activeGeneration()
 				after := seq
 				generationReset := usedGeneration != 0 && currentGeneration != usedGeneration
 				if usedGeneration == 0 || generationReset {
@@ -770,12 +892,31 @@ func (s *Service) WatchLogs(id string) []supervisor.LogLine {
 
 var errConnectionChanged = errors.New("daemon connection changed during call")
 
+func (s *Service) activeGeneration() uint64 {
+	s.mu.Lock()
+	remote := s.activeRemote
+	generation := s.clientGeneration
+	s.mu.Unlock()
+	if remote != nil {
+		remote.mu.Lock()
+		generation = remote.generation
+		remote.mu.Unlock()
+	}
+	return generation
+}
+
 func (s *Service) logsSince(ctx context.Context, id string, sequence uint64) (api.LogsResult, uint64, error) {
 	s.mu.Lock()
+	remote := s.activeRemote
 	c := s.client
 	generation := s.clientGeneration
 	err := s.connectionErr
 	s.mu.Unlock()
+	if remote != nil {
+		remote.mu.Lock()
+		c, generation, err = remote.client, remote.generation, remote.err
+		remote.mu.Unlock()
+	}
 	if c == nil {
 		if err == nil {
 			err = errors.New("connection is not ready")
@@ -784,16 +925,25 @@ func (s *Service) logsSince(ctx context.Context, id string, sequence uint64) (ap
 	}
 	var result api.LogsResult
 	if err = c.Call(ctx, "logs.since", api.LogsParams{ID: id, Sequence: sequence}, &result); err != nil {
-		select {
-		case <-c.Done():
-			s.markDisconnected(c, err)
-		default:
+		if remote == nil {
+			select {
+			case <-c.Done():
+				s.markDisconnected(c, err)
+			default:
+			}
 		}
 		return api.LogsResult{}, generation, err
 	}
-	s.mu.Lock()
-	changed := s.client != c || s.clientGeneration != generation
-	s.mu.Unlock()
+	changed := false
+	if remote == nil {
+		s.mu.Lock()
+		changed = s.client != c || s.clientGeneration != generation
+		s.mu.Unlock()
+	} else {
+		remote.mu.Lock()
+		changed = remote.client != c || remote.generation != generation
+		remote.mu.Unlock()
+	}
 	if changed {
 		return api.LogsResult{}, generation, errConnectionChanged
 	}
@@ -866,13 +1016,13 @@ func (s *Service) RevealSecret(name string) (string, error) {
 func (s *Service) UserAuthAvailable() bool { return s.auth.Available() }
 
 func (s *Service) wake() {
-	if err := action(s, "system.wake", api.Empty{}); err != nil {
+	if err := actionLocal(s, "system.wake", api.Empty{}); err != nil {
 		log.Printf("system wake: %v", err)
 	}
 }
 
 func (s *Service) focus() {
-	if err := action(s, "system.focus", api.Empty{}); err != nil {
+	if err := actionLocal(s, "system.focus", api.Empty{}); err != nil {
 		log.Printf("system focus: %v", err)
 	}
 }
@@ -909,7 +1059,7 @@ func (s *Service) flushStartMarked() {
 	}
 	s.startInFlight = true
 	s.mu.Unlock()
-	err := action(s, "tunnel.startOnLaunch", api.Empty{})
+	err := actionLocal(s, "tunnel.startOnLaunch", api.Empty{})
 	s.mu.Lock()
 	s.startInFlight = false
 	if err == nil {

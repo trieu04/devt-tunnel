@@ -29,7 +29,7 @@ func (s *Service) SetShortcut(accel string) error {
 	if err := s.host.setShortcut(accel); err != nil {
 		return err
 	}
-	if err := action(s, "settings.setShortcut", api.ShortcutParams{Shortcut: accel}); err != nil {
+	if err := actionLocal(s, "settings.setShortcut", api.ShortcutParams{Shortcut: accel}); err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -40,7 +40,7 @@ func (s *Service) SetShortcut(accel string) error {
 }
 
 func (s *Service) SetUpdateChecks(enabled bool) error {
-	if err := action(s, "settings.setUpdateChecks", api.UpdateChecksParams{Enabled: enabled}); err != nil {
+	if err := actionLocal(s, "settings.setUpdateChecks", api.UpdateChecksParams{Enabled: enabled}); err != nil {
 		return err
 	}
 	s.mu.Lock()

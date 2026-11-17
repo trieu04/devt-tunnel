@@ -8,11 +8,11 @@ import (
 const eventApprovals = "approvals:changed"
 
 func (s *Service) ListApprovals() ([]api.Approval, error) {
-	return call[[]api.Approval](s, "approval.list", api.Empty{})
+	return callLocal[[]api.Approval](s, "approval.list", api.Empty{})
 }
 
 func (s *Service) DecideApproval(params api.DecideApprovalParams) (api.Approval, error) {
-	approval, err := call[api.Approval](s, "approval.decide", params)
+	approval, err := callLocal[api.Approval](s, "approval.decide", params)
 	if err == nil && params.Decision == "approve" && params.Scope == "always" {
 		s.emitSettingsChanged()
 	}
@@ -20,11 +20,11 @@ func (s *Service) DecideApproval(params api.DecideApprovalParams) (api.Approval,
 }
 
 func (s *Service) AgentSettings() (settings.Agent, error) {
-	return call[settings.Agent](s, "settings.getAgent", api.Empty{})
+	return callLocal[settings.Agent](s, "settings.getAgent", api.Empty{})
 }
 
 func (s *Service) SetAgentSettings(agent settings.Agent) error {
-	if err := action(s, "settings.setAgent", api.AgentSettingsParams{Agent: agent}); err != nil {
+	if err := actionLocal(s, "settings.setAgent", api.AgentSettingsParams{Agent: agent}); err != nil {
 		return err
 	}
 	s.emitSettingsChanged()

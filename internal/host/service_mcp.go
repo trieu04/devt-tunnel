@@ -27,7 +27,7 @@ func (s *Service) MCPHistory() ([]MCPCall, error) {
 	out := []MCPCall{}
 	var after uint64
 	for {
-		batch, err := call[api.AuditReadResult](s, "audit.read", api.AuditReadParams{Kind: "mcp", After: after, Limit: 1000})
+		batch, err := callLocal[api.AuditReadResult](s, "audit.read", api.AuditReadParams{Kind: "mcp", After: after, Limit: 1000})
 		if err != nil {
 			return nil, err
 		}

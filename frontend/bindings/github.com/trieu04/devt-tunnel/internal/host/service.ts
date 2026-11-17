@@ -13,6 +13,9 @@ import * as api$0 from "../api/models.js";
 import * as checks$0 from "../core/checks/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as contexts$0 from "../core/contexts/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as importer$0 from "../core/importer/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -58,8 +61,16 @@ export function CheckForUpdate(force: boolean): $CancellablePromise<$models.Upda
     return $Call.ByID(1607546054, force);
 }
 
+export function Contexts(): $CancellablePromise<$models.ContextsView> {
+    return $Call.ByID(3061194960);
+}
+
 export function DecideApproval(params: api$0.DecideApprovalParams): $CancellablePromise<api$0.Approval> {
     return $Call.ByID(3956075075, params);
+}
+
+export function DeleteContext(name: string): $CancellablePromise<void> {
+    return $Call.ByID(3030167218, name);
 }
 
 export function DeleteGroup(id: string): $CancellablePromise<void> {
@@ -215,6 +226,10 @@ export function SSHHosts(profileID: string): $CancellablePromise<api$0.SSHHostLi
     return $Call.ByID(2010502573, profileID);
 }
 
+export function SaveContext(item: contexts$0.Context, previousName: string): $CancellablePromise<void> {
+    return $Call.ByID(3598813700, item, previousName);
+}
+
 export function SaveGroup(group: model$0.Group, members: string[] | null): $CancellablePromise<string> {
     return $Call.ByID(433535540, group, members);
 }
@@ -293,6 +308,14 @@ export function StopGroup(id: string): $CancellablePromise<void> {
 
 export function StopOrphan(pid: number): $CancellablePromise<void> {
     return $Call.ByID(167127862, pid);
+}
+
+export function SwitchContext(name: string): $CancellablePromise<void> {
+    return $Call.ByID(1057167455, name);
+}
+
+export function TestContext(item: contexts$0.Context): $CancellablePromise<$models.ContextTest> {
+    return $Call.ByID(3004658743, item);
 }
 
 export function Toggle(id: string): $CancellablePromise<void> {

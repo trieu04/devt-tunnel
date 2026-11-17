@@ -33,6 +33,43 @@ export interface CLIStatus {
     "onPath": boolean;
 }
 
+export enum ConnectionState {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    stateConnecting = "connecting",
+    stateConnected = "connected",
+    statePrompting = "prompting",
+    stateReconnecting = "reconnecting",
+    stateUnreachable = "unreachable",
+    stateIncompatible = "incompatible",
+};
+
+export interface ContextTest {
+    "daemonVersion": string;
+    "apiVersion": number;
+}
+
+export interface ContextView {
+    "name": string;
+    "description": string;
+    "ssh": string;
+    "command": string;
+    "state": ConnectionState;
+    "lastStderr"?: string;
+    "apiVersion"?: number;
+    "daemonVersion"?: string;
+}
+
+export interface ContextsView {
+    "contexts": ContextView[] | null;
+    "active": string;
+    "recent": string[] | null;
+    "state": ConnectionState;
+}
+
 /**
  * MCPCall is one row of the MCP history table. It comes from the audit trail,
  * so it covers calls that change state or were refused, approved or denied;

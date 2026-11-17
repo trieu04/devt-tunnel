@@ -6,8 +6,15 @@ export {
     Service
 };
 
+export {
+    ConnectionState
+} from "./models.js";
+
 export type {
     CLIStatus,
+    ContextTest,
+    ContextView,
+    ContextsView,
     MCPCall,
     UpdateInfo
 } from "./models.js";
