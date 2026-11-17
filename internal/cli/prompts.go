@@ -150,7 +150,7 @@ func (a *app) answerPendingPrompt(ctx context.Context, pending api.PendingPrompt
 	}
 	if !stdin {
 		// Questions are not informational diagnostics: even --quiet must show them.
-		if _, err := fmt.Fprint(a.io.Err, pending.Prompt.Text+" "); err != nil {
+		if _, err := fmt.Fprint(a.io.Err, a.remoteText(pending.Prompt.Text)+" "); err != nil {
 			return err
 		}
 	}

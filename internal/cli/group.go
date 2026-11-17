@@ -130,7 +130,7 @@ func groupShowCommand(a *app) *cobra.Command {
 			if a.json {
 				return a.writeJSON(map[string]any{"group": view})
 			}
-			if _, err := fmt.Fprintf(a.io.Out, "%s (%s)\nDescription: %s\n", g.Name, g.ID, g.Description); err != nil {
+			if _, err := fmt.Fprintf(a.io.Out, "%s (%s)\nDescription: %s\n", a.remoteText(g.Name), a.remoteText(g.ID), a.remoteText(g.Description)); err != nil {
 				return err
 			}
 			rows := make([][]string, 0, len(view.Members))
@@ -161,7 +161,7 @@ func groupAddCommand(a *app) *cobra.Command {
 			if a.json {
 				return a.writeJSON(map[string]any{"group": g})
 			}
-			_, err := fmt.Fprintln(a.io.Out, id)
+			_, err := fmt.Fprintln(a.io.Out, a.remoteText(id))
 			return err
 		},
 	}

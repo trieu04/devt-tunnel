@@ -34,6 +34,10 @@ func configCommand(a *app) *cobra.Command {
 			if a.json {
 				return a.writeJSON(map[string]any{"path": path})
 			}
+			if a.remote() {
+				_, err := fmt.Fprintf(a.io.Out, "%s: %s\n", a.contextName(), a.remoteText(path))
+				return err
+			}
 			_, err := fmt.Fprintln(a.io.Out, path)
 			return err
 		},
@@ -44,7 +48,7 @@ func configCommand(a *app) *cobra.Command {
 		Example: "  devt-tunnel config reload\n  devt-tunnel config reload --json", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return a.configReload(cmd.Context(), "reloaded") },
 	})
-	cmd.AddCommand(&cobra.Command{
+	edit := &cobra.Command{
 		Use: "edit", Short: "Edit tunnel configuration and reload it",
 		Long:    "Open tunnels.toml in $VISUAL, falling back to $EDITOR or vi on a terminal. Editor arguments and quoted paths are supported without shell expansion. After the editor exits successfully, reload and report validation errors without replacing the last good definitions. --no-input disables editor invocation.",
 		Example: "  devt-tunnel config edit\n  EDITOR='code --wait' devt-tunnel config edit", Args: cobra.NoArgs,
@@ -61,7 +65,8 @@ func configCommand(a *app) *cobra.Command {
 			}
 			return a.configReload(cmd.Context(), "edited and reloaded")
 		},
-	})
+	}
+	cmd.AddCommand(localOnly(edit))
 	return cmd
 }
 
@@ -113,6 +118,6 @@ func (a *app) configReload(ctx context.Context, status string) error {
 	if a.json {
 		return a.writeJSON(map[string]any{"path": overview.ConfigPath, "status": status})
 	}
-	a.diagnostic("Configuration %s: %s.", overview.ConfigPath, status)
+	a.diagnostic("Configuration %s: %s.", a.remoteText(overview.ConfigPath), status)
 	return nil
 }

@@ -188,7 +188,7 @@ func (c *connection) serve() {
 	c.compatible = hello.APIVersion == api.Version
 	c.apiVersion = hello.APIVersion
 	c.client = hello.Client
-	session, err := c.server.engine.ConnectSession(api.Actor{Kind: c.client.Kind, Name: c.client.Name}, c.client.Session)
+	session, err := c.server.engine.ConnectSession(clientActor(c.client), c.client.Session)
 	if err != nil {
 		c.respond(req.ID, nil, api.NewError(api.Incompatible, err.Error()))
 		return
@@ -200,7 +200,7 @@ func (c *connection) serve() {
 		c.server.disconnects.Add(1)
 		go func() {
 			defer c.server.disconnects.Done()
-			_ = c.server.engine.DisconnectSession(api.Actor{Kind: c.client.Kind, Name: c.client.Name}, c.session)
+			_ = c.server.engine.DisconnectSession(clientActor(c.client), c.session)
 		}()
 	}()
 	result := c.server.Hello()
@@ -288,13 +288,13 @@ func (c *connection) execute(req api.Request) {
 		return
 	}
 	if c.client.Kind == "mcp" && req.Method != api.DaemonHello && req.Method != api.DaemonStatusMethod && req.Method != "policy.get" {
-		if err := s.engine.AgentAccess(api.Actor{Kind: c.client.Kind, Name: c.client.Name}, c.session); err != nil {
+		if err := s.engine.AgentAccess(clientActor(c.client), c.session); err != nil {
 			c.respond(req.ID, nil, err)
 			return
 		}
 	}
 	if c.client.Kind == "mcp" && !mcpMethodAllowed(req.Method) {
-		c.respond(req.ID, nil, s.engine.PolicyRefusalForSession(api.Actor{Kind: c.client.Kind, Name: c.client.Name}, c.session))
+		c.respond(req.ID, nil, s.engine.PolicyRefusalForSession(clientActor(c.client), c.session))
 		return
 	}
 	if !c.compatible && req.Method != api.DaemonStatusMethod && req.Method != api.DaemonShutdown {
@@ -416,5 +416,13 @@ func mcpMethodAllowed(method string) bool {
 
 func connectionActor(ctx context.Context) (api.Actor, string) {
 	c := ctx.Value(connectionKey{}).(*connection)
-	return api.Actor{Kind: c.client.Kind, Name: c.client.Name}, c.session
+	return clientActor(c.client), c.session
+}
+
+func clientActor(info api.ClientInfo) api.Actor {
+	actor := api.Actor{Kind: info.Kind, Name: info.Name}
+	if info.Origin != nil {
+		actor.Origin = *info.Origin
+	}
+	return actor
 }

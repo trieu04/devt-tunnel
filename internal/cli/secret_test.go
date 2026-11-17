@@ -106,11 +106,12 @@ func TestSecretFlagsNeverAcceptCredentialValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Keep this explicit: any new free-form flag under secret requires a security
-	// decision here. --kind is the only string flag, and its enum is checked above.
+	// decision here. --kind is an enum and --context selects a validated saved
+	// name; neither accepts a credential value.
 	allowed := map[string]string{
 		"kind": "string", "stdin": "bool", "yes": "bool", "help": "bool",
 		"json": "bool", "quiet": "bool", "no-color": "bool", "timeout": "duration",
-		"no-daemon-start": "bool", "no-input": "bool",
+		"no-daemon-start": "bool", "no-input": "bool", "context": "string",
 	}
 	var walk func(*cobra.Command)
 	walk = func(cmd *cobra.Command) {

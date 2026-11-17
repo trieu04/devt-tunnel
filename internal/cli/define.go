@@ -144,7 +144,7 @@ func (a *app) saveDefinition(ctx context.Context, t model.Tunnel, options define
 		}
 	} else {
 		if options.dryRun && result.Preview != "" {
-			if _, err := fmt.Fprintln(a.io.Out, result.Preview); err != nil {
+			if _, err := fmt.Fprintln(a.io.Out, a.remoteText(result.Preview)); err != nil {
 				return err
 			}
 		}
@@ -152,7 +152,7 @@ func (a *app) saveDefinition(ctx context.Context, t model.Tunnel, options define
 			return err
 		}
 		if validationErr == nil && !options.dryRun {
-			if _, err := fmt.Fprintln(a.io.Out, id); err != nil {
+			if _, err := fmt.Fprintln(a.io.Out, a.remoteText(id)); err != nil {
 				return err
 			}
 		}
@@ -321,7 +321,7 @@ func rmCommand(a *app) *cobra.Command {
 				}
 			}
 			if !yes {
-				confirmed, err := a.defineConfirm("Delete " + strings.Join(ids, ", ") + "? [y/N] ")
+				confirmed, err := a.defineConfirm("Delete " + strings.Join(ids, ", ") + " on " + a.contextName() + "? [y/N] ")
 				if err != nil {
 					return err
 				}
@@ -340,7 +340,7 @@ func rmCommand(a *app) *cobra.Command {
 			if a.json {
 				return a.writeJSON(map[string]any{"ids": ids, "deleted": true})
 			}
-			_, err := fmt.Fprintln(a.io.Out, strings.Join(ids, "\n"))
+			_, err := fmt.Fprintln(a.io.Out, a.remoteText(strings.Join(ids, "\n")))
 			return err
 		},
 	}

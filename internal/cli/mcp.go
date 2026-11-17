@@ -25,7 +25,7 @@ func mcpCommand(a *app) *cobra.Command {
 		RunE:    func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	cmd.AddCommand(mcpServeCommand(a), mcpConfigCommand(a), mcpToolsCommand(a))
-	return cmd
+	return localOnly(cmd)
 }
 
 func mcpServeCommand(a *app) *cobra.Command {

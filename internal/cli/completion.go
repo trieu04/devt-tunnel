@@ -14,7 +14,7 @@ import (
 func init() { register(completionCommand) }
 
 func completionCommand(_ *app) *cobra.Command {
-	return &cobra.Command{
+	return localOnly(&cobra.Command{
 		Use: "completion bash|zsh|fish|powershell", Short: "Generate a shell completion script",
 		Long:      "Write a completion script to stdout. Source it in your shell or install it in the shell's completion directory. Tunnel and profile suggestions query only an already-running daemon, silently giving up after 250ms; completion never starts a daemon.",
 		Example:   "  source <(devt-tunnel completion bash)\n  devt-tunnel completion zsh > \"${fpath[1]}/_devt-tunnel\"\n  devt-tunnel completion fish > ~/.config/fish/completions/devt-tunnel.fish\n  devt-tunnel completion powershell | Out-String | Invoke-Expression",
@@ -31,7 +31,7 @@ func completionCommand(_ *app) *cobra.Command {
 				return cmd.Root().GenPowerShellCompletionWithDesc(cmd.OutOrStdout())
 			}
 		},
-	}
+	})
 }
 
 // Attach after constructing the tree so command groups need no completion plumbing.
@@ -98,6 +98,8 @@ func (a *app) completeReferences(cmd *cobra.Command, kind, prefix string) ([]str
 	// and bounds the hello handshake and list request by one shared deadline.
 	completion := newApp(IO{}, a.options)
 	completion.noDaemonStart = true
+	completion.noInput = true
+	completion.contextFlag = a.contextFlag
 	completion.timeout = min(a.timeout, 250*time.Millisecond)
 	defer completion.close()
 	var values []string

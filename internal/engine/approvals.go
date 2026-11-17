@@ -83,7 +83,10 @@ func (s *Engine) policyDenied(actor api.Actor, id string) error {
 }
 
 func auditActor(actor api.Actor) audit.Actor {
-	return audit.Actor{Kind: audit.ActorKind(actor.Kind), Name: actor.Name}
+	return audit.Actor{
+		Kind: audit.ActorKind(actor.Kind), Name: actor.Name,
+		Origin: audit.Origin{Transport: actor.Origin.Transport, Context: actor.Origin.Context, Host: actor.Origin.Host},
+	}
 }
 func (s *Engine) recordAudit(event audit.Event) error {
 	if s.audit == nil {

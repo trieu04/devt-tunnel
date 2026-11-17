@@ -46,18 +46,18 @@ func showCommand(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(a.io.Out, "%s (%s)\nState: %s\nPID: %d\n", view.Tunnel.Name, view.Tunnel.ID, view.Status.State, view.Status.PID)
+			fmt.Fprintf(a.io.Out, "%s (%s)\nState: %s\nPID: %d\n", a.remoteText(view.Tunnel.Name), a.remoteText(view.Tunnel.ID), view.Status.State, view.Status.PID)
 			if view.Status.Error != "" {
-				fmt.Fprintln(a.io.Out, "Error:", view.Status.Error)
+				fmt.Fprintln(a.io.Out, "Error:", a.remoteText(view.Status.Error))
 			}
 			for _, endpoint := range view.Endpoints {
-				fmt.Fprintf(a.io.Out, "Endpoint (%s): %s", endpoint.Kind, endpoint.Listen)
+				fmt.Fprintf(a.io.Out, "Endpoint (%s): %s", a.remoteText(endpoint.Kind), a.endpointText(endpoint.Listen))
 				if endpoint.Target != "" {
-					fmt.Fprintf(a.io.Out, " -> %s", endpoint.Target)
+					fmt.Fprintf(a.io.Out, " -> %s", a.remoteText(endpoint.Target))
 				}
 				fmt.Fprintln(a.io.Out)
 			}
-			fmt.Fprintf(a.io.Out, "Command: %s\nMissing secrets: %s\nDefinition:\n%s\nFindings:\n", view.Preview, strings.Join(view.MissingSecrets, ", "), definition)
+			fmt.Fprintf(a.io.Out, "Command: %s\nMissing secrets: %s\nDefinition:\n%s\nFindings:\n", a.remoteText(view.Preview), a.remoteText(strings.Join(view.MissingSecrets, ", ")), a.remoteText(string(definition)))
 			return a.writeFindings(findings)
 		},
 	}
@@ -108,7 +108,7 @@ func addrCommand(a *app) *cobra.Command {
 			if a.json {
 				return a.writeJSON(map[string]any{"id": view.Tunnel.ID, "addresses": addresses})
 			}
-			_, err = fmt.Fprintln(a.io.Out, strings.Join(addresses, "\n"))
+			_, err = fmt.Fprintln(a.io.Out, a.remoteText(strings.Join(addresses, "\n")))
 			return err
 		},
 	}

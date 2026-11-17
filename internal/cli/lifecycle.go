@@ -271,7 +271,7 @@ func (a *app) writeLifecycleTunnels(views []api.TunnelView) error {
 		if view.Status.State == supervisor.StateRunning {
 			for _, endpoint := range view.Endpoints {
 				if endpoint.Listen != "" {
-					if _, err := fmt.Fprintln(a.io.Out, endpoint.Listen); err != nil {
+					if _, err := fmt.Fprintln(a.io.Out, a.endpointText(endpoint.Listen)); err != nil {
 						return err
 					}
 					printed = true
@@ -279,7 +279,7 @@ func (a *app) writeLifecycleTunnels(views []api.TunnelView) error {
 			}
 		}
 		if !printed {
-			if _, err := fmt.Fprintf(a.io.Out, "%s %s\n", view.Tunnel.ID, view.Status.State); err != nil {
+			if _, err := fmt.Fprintf(a.io.Out, "%s %s\n", a.remoteText(view.Tunnel.ID), view.Status.State); err != nil {
 				return err
 			}
 		}

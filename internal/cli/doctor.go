@@ -14,7 +14,7 @@ import (
 func init() { register(doctorCommand) }
 
 func doctorCommand(a *app) *cobra.Command {
-	return &cobra.Command{
+	return localOnly(&cobra.Command{
 		Use:     "doctor",
 		Short:   "Check tools, keychain and daemon health",
 		Long:    "Check daemon connectivity, tool paths and versions, OS keychain availability, config errors, SSH config warnings and whether devt-tunnel is on the shell PATH. Replaces command -v ssh, ssh -V, ngrok version and cloudflared --version. Missing tools are essential only when a saved tunnel needs them; SSH config and shell PATH issues are warnings.",
@@ -62,7 +62,7 @@ func doctorCommand(a *app) *cobra.Command {
 			}
 			return nil
 		},
-	}
+	})
 }
 
 func doctorFindings(status api.DaemonStatus, overview api.Overview, tools []api.ToolInfo, hosts api.SSHHostList) []checks.Finding {

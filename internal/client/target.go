@@ -70,6 +70,10 @@ func DialTarget(ctx context.Context, target Target, info api.ClientInfo) (*Clien
 		return Dial(ctx, socket, info)
 	}
 	t := *target.SSH
+	if info.Origin == nil {
+		host, _ := os.Hostname()
+		info.Origin = &api.ClientOrigin{Transport: "ssh", Context: t.Context, Host: host}
+	}
 	if t.Command == "" {
 		t.Command = "devt-tunnel"
 	}

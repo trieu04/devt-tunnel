@@ -138,7 +138,7 @@ func (a *app) toolsDownload(ctx context.Context, tool string, use bool) error {
 			mu.Lock()
 			defer mu.Unlock()
 			if line := downloadLine(*event.Download); line != "" {
-				fmt.Fprint(a.io.Err, "\r\x1b[K"+line)
+				fmt.Fprint(a.io.Err, "\r\x1b[K"+a.remoteText(line))
 				shown = true
 			}
 		})

@@ -92,6 +92,8 @@ func (a *app) writeTunnelList(tunnels []api.TunnelView) error {
 		address := strings.Join(endpoints, ", ")
 		if address == "" {
 			address = "-"
+		} else {
+			address = a.endpointText(address)
 		}
 		rows = append(rows, []string{view.Tunnel.ID, string(view.Tunnel.Type), string(view.Status.State), address})
 	}

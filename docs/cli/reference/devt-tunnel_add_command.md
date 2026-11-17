@@ -37,6 +37,7 @@ devt-tunnel add command <name> --line L [flags]
 ### Options inherited from parent commands
 
 ```
+  -c, --context string     Run against a saved remote context
       --json               Write versioned JSON results and errors
       --no-color           Disable color (also NO_COLOR)
       --no-daemon-start    Do not start the daemon automatically

@@ -268,6 +268,9 @@ func (a *app) runEphemeral(ctx context.Context, t model.Tunnel, o ephemeralOptio
 		keep = true
 		return nil
 	}
+	if a.remote() {
+		fmt.Fprintln(a.io.Err, "Hint: a remote foreground tunnel stops if the SSH session drops; use --detach (or omit --foreground).")
+	}
 	return a.holdEphemeral(ctx, views[0])
 }
 
@@ -343,7 +346,7 @@ func saveCommand(a *app) *cobra.Command {
 			if a.json {
 				return a.writeJSON(map[string]any{"id": id, "saved": true})
 			}
-			_, err = fmt.Fprintln(a.io.Out, id)
+			_, err = fmt.Fprintln(a.io.Out, a.remoteText(id))
 			return err
 		},
 	}

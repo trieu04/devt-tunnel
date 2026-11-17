@@ -137,7 +137,7 @@ func (a *app) defineReopen(problem error) (bool, error) {
 	if !a.canPrompt() {
 		return false, nil
 	}
-	if _, err := fmt.Fprintln(a.io.Err, problem); err != nil {
+	if _, err := fmt.Fprintln(a.io.Err, a.remoteText(problem.Error())); err != nil {
 		return false, err
 	}
 	return a.defineConfirm("Reopen editor? [y/N] ")

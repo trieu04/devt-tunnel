@@ -28,9 +28,16 @@ const (
 	ActorDaemon ActorKind = "daemon" // expiry, disconnect cleanup and recovery
 )
 
+type Origin struct {
+	Transport string `json:"transport"`
+	Context   string `json:"context"`
+	Host      string `json:"host"`
+}
+
 type Actor struct {
-	Kind ActorKind `json:"kind"`
-	Name string    `json:"name"`
+	Kind   ActorKind `json:"kind"`
+	Name   string    `json:"name"`
+	Origin Origin    `json:"origin,omitzero"`
 }
 
 // Action is a closed vocabulary. Add a constant and validation entry when a new
@@ -150,6 +157,15 @@ func (e Event) Validate() error {
 	}
 	if !ValidActorName(e.Actor.Name) {
 		return invalid("actor.name")
+	}
+	for _, field := range []struct{ name, value string }{
+		{"actor.origin.transport", e.Actor.Origin.Transport},
+		{"actor.origin.context", e.Actor.Origin.Context},
+		{"actor.origin.host", e.Actor.Origin.Host},
+	} {
+		if !identifier(field.value, false) {
+			return invalid(field.name)
+		}
 	}
 	switch e.Action {
 	case TunnelStart, TunnelStop, TunnelRestart, TunnelSave, TunnelDelete, TunnelPromote,

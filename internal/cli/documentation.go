@@ -27,7 +27,7 @@ func guideTopics() []string {
 }
 
 func docsCommand(a *app) *cobra.Command {
-	return &cobra.Command{
+	return localOnly(&cobra.Command{
 		Use: "docs [topic]", Short: "Read embedded offline guides",
 		Long:    "List available documentation topics, or print a guide as Markdown. Guides are embedded in the binary and never need the network or daemon. Use devt-tunnel help for command flags and devt-tunnel man to generate a complete manual.",
 		Example: "  devt-tunnel docs\n  devt-tunnel docs quickstart\n  devt-tunnel docs troubleshooting", Args: cobra.MaximumNArgs(1),
@@ -63,7 +63,7 @@ func docsCommand(a *app) *cobra.Command {
 			}
 			return usageError("unknown documentation topic %q; use devt-tunnel docs to list topics", args[0])
 		},
-	}
+	})
 }
 
 func manCommand(a *app) *cobra.Command {
@@ -84,7 +84,7 @@ func manCommand(a *app) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", ".", "Directory for generated section 1 man pages")
-	return cmd
+	return localOnly(cmd)
 }
 
 // GenerateDocumentation writes deterministic reference Markdown and man pages.

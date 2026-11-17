@@ -139,7 +139,7 @@ func profileShowCommand(a *app) *cobra.Command {
 			if a.json {
 				return a.writeJSON(map[string]any{"profile": view})
 			}
-			if _, err := fmt.Fprintf(a.io.Out, "%s (%s)\nDescription: %s\nSSH config: %s\n", p.Name, p.ID, p.Description, p.SSHConfig); err != nil {
+			if _, err := fmt.Fprintf(a.io.Out, "%s (%s)\nDescription: %s\nSSH config: %s\n", a.remoteText(p.Name), a.remoteText(p.ID), a.remoteText(p.Description), a.remoteText(p.SSHConfig)); err != nil {
 				return err
 			}
 			rows := make([][]string, 0, len(view.Members))
@@ -170,7 +170,7 @@ func profileAddCommand(a *app) *cobra.Command {
 			if a.json {
 				return a.writeJSON(map[string]any{"profile": p})
 			}
-			_, err := fmt.Fprintln(a.io.Out, id)
+			_, err := fmt.Fprintln(a.io.Out, a.remoteText(id))
 			return err
 		},
 	}

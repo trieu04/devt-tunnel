@@ -42,7 +42,7 @@ func approvalsCommand(a *app) *cobra.Command {
 				return a.writeJSON(map[string]any{"approvals": pending})
 			}
 			for _, request := range pending {
-				if err := writeApproval(a.io.Out, request, true); err != nil {
+				if err := writeApproval(a.io.Out, sanitizeApproval(a, request), true); err != nil {
 					return err
 				}
 			}
@@ -51,6 +51,22 @@ func approvalsCommand(a *app) *cobra.Command {
 	}
 	cmd.AddCommand(decideApprovalCommand(a, true), decideApprovalCommand(a, false))
 	return cmd
+}
+
+func sanitizeApproval(a *app, request api.Approval) api.Approval {
+	request.ID = a.remoteText(request.ID)
+	request.Summary = a.remoteText(request.Summary)
+	request.Actor.Name = a.remoteText(request.Actor.Name)
+	request.RequestedName = a.remoteText(request.RequestedName)
+	request.Purpose = a.remoteText(request.Purpose)
+	request.Code = a.remoteText(request.Code)
+	for i := range request.Argv {
+		request.Argv[i] = a.remoteText(request.Argv[i])
+	}
+	for i := range request.Choices {
+		request.Choices[i] = a.remoteText(request.Choices[i])
+	}
+	return request
 }
 
 func writeApproval(out io.Writer, request api.Approval, showCode bool) error {
@@ -98,7 +114,7 @@ func decideApprovalCommand(a *app, approve bool) *cobra.Command {
 				}
 				// Show the request on stderr so --json stdout remains a single object;
 				// deliberately do not supply its code to the confirmation prompt.
-				if err := writeApproval(a.io.Err, request, false); err != nil {
+				if err := writeApproval(a.io.Err, sanitizeApproval(a, request), false); err != nil {
 					return err
 				}
 				if _, err := fmt.Fprintf(a.io.Err, "Selected scope: %s\nEnter the code shown by devt-tunnel approvals: ", scope); err != nil {
@@ -121,7 +137,7 @@ func decideApprovalCommand(a *app, approve bool) *cobra.Command {
 			if a.json {
 				return a.writeJSON(map[string]any{"approval": decided})
 			}
-			_, err := fmt.Fprintf(a.io.Out, "%s %s\n", decided.ID, decided.Status)
+			_, err := fmt.Fprintf(a.io.Out, "%s %s\n", a.remoteText(decided.ID), a.remoteText(decided.Status))
 			return err
 		},
 	}

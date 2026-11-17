@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -29,16 +30,18 @@ func TestDialTargetSSH(t *testing.T) {
 	}
 	dir := t.TempDir()
 	argsPath := filepath.Join(dir, "args")
+	helloPath := filepath.Join(dir, "hello")
 	script := writeExecutable(t, dir, "ssh", `#!/bin/sh
 printf '%s\n' "$@" > "$ARGS_PATH"
 IFS= read -r request
+printf '%s\n' "$request" > "$HELLO_PATH"
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"apiVersion":2,"daemonVersion":"remote","pid":42}}'
 IFS= read -r request
 printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{}}'
 cat >/dev/null
 `)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	c, err := DialTarget(ctx, Target{SSH: &SSHTarget{Context: "prod", Destination: "box", Command: "devt-tunnel", SSHPath: script, Env: []string{"ARGS_PATH=" + argsPath}, Options: []string{"ServerAliveInterval=15"}}}, api.ClientInfo{Kind: "test", Name: "test"})
+	c, err := DialTarget(ctx, Target{SSH: &SSHTarget{Context: "prod", Destination: "box", Command: "devt-tunnel", SSHPath: script, Env: []string{"ARGS_PATH=" + argsPath, "HELLO_PATH=" + helloPath}, Options: []string{"ServerAliveInterval=15"}}}, api.ClientInfo{Kind: "test", Name: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,6 +64,21 @@ cat >/dev/null
 	want := []string{"-T", "-o", "ServerAliveInterval=15", "--", "box", "devt-tunnel", "daemon", "dial-stdio"}
 	if !reflect.DeepEqual(args, want) {
 		t.Fatalf("argv = %#v", args)
+	}
+	helloData, err := os.ReadFile(helloPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var request api.Request
+	if err := json.Unmarshal(helloData, &request); err != nil {
+		t.Fatal(err)
+	}
+	var hello api.HelloParams
+	if err := json.Unmarshal(request.Params, &hello); err != nil {
+		t.Fatal(err)
+	}
+	if hello.Client.Origin == nil || hello.Client.Origin.Transport != "ssh" || hello.Client.Origin.Context != "prod" || hello.Client.Origin.Host == "" {
+		t.Fatalf("origin = %+v", hello.Client.Origin)
 	}
 }
 

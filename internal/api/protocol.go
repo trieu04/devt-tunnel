@@ -69,11 +69,14 @@ func VersionError(found int) *Error {
 	return NewError(Incompatible, fmt.Sprintf("daemon API %d is incompatible with client API %d; run devt-tunnel daemon restart (stops all tunnels)", found, Version))
 }
 
+type ClientOrigin = model.ClientOrigin
+
 type ClientInfo struct {
-	Session string `json:"session,omitempty"`
-	Kind    string `json:"kind"`
-	Name    string `json:"name"`
-	Version string `json:"version"`
+	Session string        `json:"session,omitempty"`
+	Kind    string        `json:"kind"`
+	Name    string        `json:"name"`
+	Version string        `json:"version"`
+	Origin  *ClientOrigin `json:"origin,omitempty"`
 }
 type HelloParams struct {
 	APIVersion int        `json:"apiVersion"`

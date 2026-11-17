@@ -9,6 +9,7 @@ import (
 
 	"github.com/trieu04/devt-tunnel/internal/api"
 	"github.com/trieu04/devt-tunnel/internal/client"
+	corecontexts "github.com/trieu04/devt-tunnel/internal/core/contexts"
 )
 
 type UsageError struct{ Message string }
@@ -41,6 +42,15 @@ var ExitCodes = []struct {
 func errorStatus(err error) (int, string) {
 	if err == nil {
 		return 0, ""
+	}
+	var remote *client.RemoteError
+	if errors.As(err, &remote) {
+		switch {
+		case remote.ExitCode == 127, errors.Is(remote.Err, exec.ErrNotFound):
+			return 8, "not_found"
+		case remote.ExitCode == 255:
+			return 7, "daemon"
+		}
 	}
 	var usage *UsageError
 	if errors.As(err, &usage) {
@@ -84,8 +94,44 @@ type tunnelError struct {
 	hint   string
 }
 
+type targetError struct {
+	err  error
+	hint string
+}
+
+func (e *targetError) Error() string { return e.err.Error() }
+func (e *targetError) Unwrap() error { return e.err }
+
 func (e *tunnelError) Error() string { return e.err.Error() }
 func (e *tunnelError) Unwrap() error { return e.err }
+
+func (a *app) remoteFailure(err error, item corecontexts.Context) error {
+	hint := ""
+	var remote *client.RemoteError
+	if errors.As(err, &remote) {
+		switch {
+		case remote.ExitCode == 127:
+			hint = fmt.Sprintf("devt-tunnel context update %s --command /path/to/devt-tunnel", item.Name)
+		case remote.ExitCode == 255:
+			hint = "ssh " + item.SSH + " true"
+		case errors.Is(remote.Err, exec.ErrNotFound):
+			hint = "install OpenSSH and ensure ssh is on PATH"
+		}
+	}
+	return &targetError{err: err, hint: hint}
+}
+
+func errorHint(err error) string {
+	var tunnel *tunnelError
+	if errors.As(err, &tunnel) {
+		return tunnel.hint
+	}
+	var target *targetError
+	if errors.As(err, &target) {
+		return target.hint
+	}
+	return ""
+}
 
 func (a *app) writeError(err error) {
 	_, code := errorStatus(err)
@@ -95,13 +141,20 @@ func (a *app) writeError(err error) {
 			Message string `json:"message"`
 			Tunnel  string `json:"tunnel,omitempty"`
 			Hint    string `json:"hint,omitempty"`
-		}{Code: code, Message: err.Error()}
+		}{Code: code, Message: err.Error(), Hint: errorHint(err)}
 		var tunnel *tunnelError
 		if errors.As(err, &tunnel) {
-			detail.Tunnel, detail.Hint = tunnel.tunnel, tunnel.hint
+			detail.Tunnel = tunnel.tunnel
 		}
-		_ = encodeJSON(a.io.Err, map[string]any{"error": detail})
+		fields := map[string]any{"error": detail}
+		if a.daemonTargeted {
+			fields["context"] = a.contextName()
+		}
+		_ = encodeJSON(a.io.Err, fields)
 		return
 	}
-	fmt.Fprintln(a.io.Err, err)
+	fmt.Fprintln(a.io.Err, a.remoteText(err.Error()))
+	if hint := errorHint(err); hint != "" {
+		fmt.Fprintln(a.io.Err, "Hint:", a.remoteText(hint))
+	}
 }

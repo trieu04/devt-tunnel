@@ -21,6 +21,7 @@ devt-tunnel [flags]
 ### Options
 
 ```
+  -c, --context string     Run against a saved remote context
   -h, --help               help for devt-tunnel
       --json               Write versioned JSON results and errors
       --no-color           Disable color (also NO_COLOR)

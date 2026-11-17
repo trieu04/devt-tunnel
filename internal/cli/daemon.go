@@ -52,7 +52,7 @@ func daemonCommand(a *app) *cobra.Command {
 		},
 	}
 	run.Flags().DurationVar(&idle, "idle-exit", idle, "Exit after idle duration; 0 disables idle exit")
-	cmd.AddCommand(run)
+	cmd.AddCommand(localOnly(run))
 	noStart := false
 	dialStdio := &cobra.Command{
 		Use:    "dial-stdio",
@@ -63,7 +63,7 @@ func daemonCommand(a *app) *cobra.Command {
 		},
 	}
 	dialStdio.Flags().BoolVar(&noStart, "no-daemon-start", false, "Do not start the daemon automatically")
-	cmd.AddCommand(dialStdio)
+	cmd.AddCommand(localOnly(dialStdio))
 	for _, name := range []string{"status", "stop", "restart"} {
 		short, long := "Show daemon status", "Show the daemon version, API version, PID, connections and tunnel states without starting it."
 		if name == "stop" {
@@ -175,6 +175,14 @@ func requestIsMCPHello(line []byte) bool {
 }
 
 func (a *app) manageDaemon(ctx context.Context, command string) error {
+	item, err := a.selectedContext()
+	if err != nil {
+		return err
+	}
+	if item != nil {
+		return a.manageRemoteDaemon(ctx, command)
+	}
+	a.daemonTargeted = true
 	ctx, cancel := context.WithTimeout(ctx, a.timeout)
 	defer cancel()
 	socket, err := platform.ControlSocket()
@@ -206,7 +214,7 @@ func (a *app) manageDaemon(ctx context.Context, command string) error {
 			return nil
 		}
 		if !a.json {
-			a.diagnostic("Stopping daemon and all tunnels.")
+			a.diagnostic("Stopping daemon and all tunnels on %s.", a.contextName())
 		}
 		if err = c.Call(ctx, api.DaemonShutdown, api.ShutdownParams{ExpectedPID: c.Hello().PID}, nil); err != nil {
 			return err
@@ -227,6 +235,56 @@ func (a *app) manageDaemon(ctx context.Context, command string) error {
 			return &daemonError{err}
 		}
 		defer c.Close()
+	}
+	if a.json {
+		return a.writeJSON(map[string]any{"status": command + " complete"})
+	}
+	_, err = fmt.Fprintln(a.io.Out, "daemon", command, "complete")
+	return err
+}
+
+func (a *app) manageRemoteDaemon(ctx context.Context, command string) error {
+	c, err := a.client(ctx)
+	if err != nil {
+		return err
+	}
+	requestCtx, cancel := context.WithTimeout(ctx, a.timeout)
+	defer cancel()
+	if command == "status" {
+		var status api.DaemonStatus
+		if err := c.Call(requestCtx, api.DaemonStatusMethod, api.Empty{}, &status); err != nil {
+			return err
+		}
+		if a.json {
+			return a.writeJSON(map[string]any{
+				"daemonVersion": status.DaemonVersion, "pid": status.PID,
+				"daemonApiVersion": status.APIVersion, "active": status.Active,
+				"connections": status.Connections, "tunnels": status.Tunnels,
+			})
+		}
+		fmt.Fprintf(a.io.Out, "daemon %s (API %d), pid %d, active=%t, clients=%d\n", a.remoteText(status.DaemonVersion), status.APIVersion, status.PID, status.Active, status.Connections)
+		for _, tunnel := range status.Tunnels {
+			fmt.Fprintf(a.io.Out, "%s\t%s\tpid=%d\t%s\n", a.remoteText(tunnel.ID), tunnel.State, tunnel.PID, a.endpointText(tunnel.Address))
+		}
+		return nil
+	}
+	if !a.json {
+		a.diagnostic("Stopping daemon and all tunnels on %s.", a.contextName())
+	}
+	if err := c.Call(requestCtx, api.DaemonShutdown, api.ShutdownParams{ExpectedPID: c.Hello().PID}, nil); err != nil {
+		return err
+	}
+	select {
+	case <-c.Done():
+	case <-requestCtx.Done():
+		return requestCtx.Err()
+	}
+	_ = c.Close()
+	a.conn = nil
+	if command == "restart" {
+		if _, err := a.client(ctx); err != nil {
+			return err
+		}
 	}
 	if a.json {
 		return a.writeJSON(map[string]any{"status": command + " complete"})

@@ -95,7 +95,7 @@ func (a *app) writeLogs(id string, batch api.LogsResult) error {
 		return a.writeJSON(map[string]any{"id": id, "sequence": batch.Sequence, "lines": batch.Lines})
 	}
 	for _, line := range batch.Lines {
-		if _, err := fmt.Fprintln(a.io.Out, line.Line); err != nil {
+		if _, err := fmt.Fprintln(a.io.Out, a.remoteText(line.Line)); err != nil {
 			return err
 		}
 	}

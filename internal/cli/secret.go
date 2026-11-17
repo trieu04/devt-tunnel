@@ -84,7 +84,15 @@ func secretSetCommand(a *app) *cobra.Command {
 			default:
 				return usageError("--kind must be ssh_passphrase, ngrok, cloudflared or env")
 			}
-			value, err := a.secretReadValue(stdin)
+			prompt := "Secret value"
+			if a.remote() {
+				item, err := a.selectedContext()
+				if err != nil {
+					return err
+				}
+				prompt = fmt.Sprintf("Store %q on %s (%s)", args[0], a.contextName(), item.SSH)
+			}
+			value, err := a.secretReadValue(stdin, prompt)
 			if err != nil {
 				return err
 			}
@@ -110,7 +118,7 @@ func secretSetCommand(a *app) *cobra.Command {
 	return cmd
 }
 
-func (a *app) secretReadValue(stdin bool) ([]byte, error) {
+func (a *app) secretReadValue(stdin bool, prompt string) ([]byte, error) {
 	if stdin {
 		value, err := io.ReadAll(a.io.In)
 		if err != nil {
@@ -129,7 +137,7 @@ func (a *app) secretReadValue(stdin bool) ([]byte, error) {
 		return nil, api.NewError(api.NeedsUser, "secret input needs a terminal; supply --stdin to read a piped value")
 	}
 	fd := a.io.In.(interface{ Fd() uintptr }).Fd()
-	if _, err := fmt.Fprint(a.io.Err, "Secret value: "); err != nil {
+	if _, err := fmt.Fprint(a.io.Err, prompt+": "); err != nil {
 		return nil, err
 	}
 	value, err := term.ReadPassword(int(fd))

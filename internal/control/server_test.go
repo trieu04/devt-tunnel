@@ -74,6 +74,36 @@ func testServerWithOptions(t *testing.T, prepare func(*engine.Options)) (*Server
 	return s, socket
 }
 
+func TestClientOriginIsRecordedInAudit(t *testing.T) {
+	_, socket := testServer(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	origin := &api.ClientOrigin{Transport: "ssh", Context: "prod", Host: "laptop"}
+	c, err := client.Dial(ctx, socket, api.ClientInfo{Kind: "cli", Name: "remote-cli", Version: "test", Origin: origin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	var result api.RunEphemeralResult
+	tunnel := model.Tunnel{Name: "Remote", Type: model.TypeCommand, Command: &model.Command{Line: "printf ready; sleep 1", ReadyLog: "ready"}}
+	if err := c.Call(ctx, "tunnel.runEphemeral", api.RunEphemeralParams{Tunnel: tunnel, Detached: true}, &result); err != nil {
+		t.Fatal(err)
+	}
+	var history api.AuditReadResult
+	if err := c.Call(ctx, "audit.read", api.AuditReadParams{}, &history); err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range history.Events {
+		if event.Action == audit.TunnelRunEphemeral && event.TunnelID == result.ID {
+			if event.Actor.Origin != (audit.Origin{Transport: "ssh", Context: "prod", Host: "laptop"}) {
+				t.Fatalf("audit origin = %+v", event.Actor.Origin)
+			}
+			return
+		}
+	}
+	t.Fatalf("run event not found: %+v", history.Events)
+}
+
 func TestMethodContract(t *testing.T) {
 	s, socket := testServer(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
