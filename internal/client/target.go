@@ -82,9 +82,10 @@ func DialTarget(ctx context.Context, target Target, info api.ClientInfo) (*Clien
 		}
 	}
 	var conn *sshConn
+	helloDone := make(chan struct{})
 	c, err := dialManagementWith(ctx, info, func(context.Context) (net.Conn, error) {
 		collector := &lastLineWriter{tee: t.Stderr}
-		cmd := exec.CommandContext(ctx, path, sshArgs(t)...)
+		cmd := exec.Command(path, sshArgs(t)...)
 		cmd.Env = append(os.Environ(), t.Env...)
 		cmd.Stderr = collector
 		var startErr error
@@ -92,8 +93,21 @@ func DialTarget(ctx context.Context, target Target, info api.ClientInfo) (*Clien
 		if startErr != nil {
 			return nil, remoteError(t, -1, collector.Last(), startErr)
 		}
+		go func() {
+			select {
+			case <-ctx.Done():
+				select {
+				case <-helloDone:
+					return
+				default:
+					_ = conn.Close()
+				}
+			case <-helloDone:
+			}
+		}()
 		return conn, nil
 	})
+	close(helloDone)
 	if err != nil {
 		if conn != nil {
 			_ = conn.Close()

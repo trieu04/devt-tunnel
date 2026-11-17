@@ -189,14 +189,8 @@ func (s *Service) SwitchContext(name string) error {
 	s.mu.Unlock()
 	s.saveRecent()
 	s.contextChanged(name)
-	initialCtx, initialCancel := context.WithTimeout(ctx, connectTimeout)
-	initial, connectErr := s.connectRemote(initialCtx, remote)
-	initialCancel()
-	if connectErr != nil {
-		remote.setError(connectErr, false)
-	}
 	remote.wg.Add(1)
-	go s.maintainRemote(ctx, remote, initial)
+	go s.maintainRemote(ctx, remote)
 	return nil
 }
 
@@ -229,9 +223,11 @@ func (s *Service) connectRemote(ctx context.Context, remote *conn) (daemonClient
 	return c, nil
 }
 
-func (s *Service) maintainRemote(ctx context.Context, remote *conn, current daemonClient) {
+func (s *Service) maintainRemote(ctx context.Context, remote *conn) {
 	defer remote.wg.Done()
 	backoff := 250 * time.Millisecond
+	firstAttempt := true
+	var current daemonClient
 	for {
 		if current != nil {
 			select {
@@ -248,22 +244,26 @@ func (s *Service) maintainRemote(ctx context.Context, remote *conn, current daem
 			}
 			continue
 		}
-		timer := time.NewTimer(backoff)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
+		if !firstAttempt {
+			timer := time.NewTimer(backoff)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
 		}
-		attempt, cancel := context.WithTimeout(ctx, connectTimeout)
+		attempt, cancel := context.WithTimeout(ctx, remoteConnectTimeout)
 		connected, err := s.connectRemote(attempt, remote)
 		cancel()
 		if err != nil {
-			remote.setError(err, true)
+			remote.setError(err, !firstAttempt)
+			s.contextChanged(remote.name)
+			firstAttempt = false
 			backoff = min(backoff*2, 5*time.Second)
 			continue
 		}
-		current, backoff = connected, 250*time.Millisecond
+		current, firstAttempt, backoff = connected, false, 250*time.Millisecond
 	}
 }
 
@@ -417,7 +417,7 @@ func (s *Service) TestContext(item corecontexts.Context) (ContextTest, error) {
 	if err := corecontexts.Validate(item); err != nil {
 		return ContextTest{}, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), remoteConnectTimeout)
 	defer cancel()
 	c, err := s.remoteConnect(ctx, item)
 	if err != nil {

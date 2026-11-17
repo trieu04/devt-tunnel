@@ -37,9 +37,10 @@ const (
 )
 
 const (
-	connectTimeout  = 5 * time.Second
-	callTimeout     = 30 * time.Second
-	shutdownTimeout = 15 * time.Second
+	connectTimeout       = 5 * time.Second
+	remoteConnectTimeout = 2*time.Minute + 30*time.Second
+	callTimeout          = 30 * time.Second
+	shutdownTimeout      = 15 * time.Second
 )
 
 var Version = "0.1.0"

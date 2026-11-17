@@ -33,16 +33,24 @@ func TestDialTargetSSH(t *testing.T) {
 printf '%s\n' "$@" > "$ARGS_PATH"
 IFS= read -r request
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"apiVersion":2,"daemonVersion":"remote","pid":42}}'
+IFS= read -r request
+printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{}}'
 cat >/dev/null
 `)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
 	c, err := DialTarget(ctx, Target{SSH: &SSHTarget{Context: "prod", Destination: "box", Command: "devt-tunnel", SSHPath: script, Env: []string{"ARGS_PATH=" + argsPath}, Options: []string{"ServerAliveInterval=15"}}}, api.ClientInfo{Kind: "test", Name: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if c.Hello().DaemonVersion != "remote" {
 		t.Fatalf("hello = %+v", c.Hello())
+	}
+	cancel()
+	callCtx, callCancel := context.WithTimeout(context.Background(), time.Second)
+	defer callCancel()
+	var result api.Empty
+	if err := c.Call(callCtx, api.EventsSubscribe, api.Empty{}, &result); err != nil {
+		t.Fatalf("call after dial context cancellation: %v", err)
 	}
 	_ = c.Close()
 	data, err := os.ReadFile(argsPath)

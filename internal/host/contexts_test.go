@@ -30,6 +30,7 @@ func TestServiceRoutesActiveAndLocalOnlyCalls(t *testing.T) {
 	if err := s.SwitchContext("prod"); err != nil {
 		t.Fatal(err)
 	}
+	eventually(t, time.Second, func() bool { return s.Contexts().State == stateConnected })
 	if err := s.Start("db"); err != nil {
 		t.Fatal(err)
 	}
@@ -42,6 +43,45 @@ func TestServiceRoutesActiveAndLocalOnlyCalls(t *testing.T) {
 	if len(local.recorded("approval.list")) != 1 || len(remote.recorded("approval.list")) != 0 {
 		t.Fatal("local-only approval call reached remote")
 	}
+}
+
+func TestSwitchContextReturnsWhileConnecting(t *testing.T) {
+	local := newFakeDaemon("local.toml")
+	s := newService(func(context.Context) (daemonClient, error) { return local, nil }, fakeAuth{}, &secret.Memory{})
+	s.configureContexts(contextStoreFixture(t, "prod"), filepath.Join(t.TempDir(), "app-state.json"))
+	started := make(chan struct{})
+	release := make(chan struct{})
+	s.remoteConnect = func(ctx context.Context, _ corecontexts.Context) (daemonClient, error) {
+		close(started)
+		select {
+		case <-release:
+			return newFakeDaemon("remote.toml"), nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	t.Cleanup(func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+		s.Shutdown()
+	})
+
+	if err := s.SwitchContext("prod"); err != nil {
+		t.Fatal(err)
+	}
+	if view := s.Contexts(); view.Active != "prod" || view.State != stateConnecting {
+		t.Fatalf("contexts immediately after switch = %+v", view)
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("maintain loop did not make the first attempt")
+	}
+	close(release)
+	eventually(t, time.Second, func() bool { return s.Contexts().State == stateConnected })
 }
 
 func TestServiceRecentContextsAndDeleteActive(t *testing.T) {
