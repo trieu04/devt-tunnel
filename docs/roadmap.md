@@ -95,7 +95,7 @@ Unsigned builds, the release workflow, deb/rpm contents, the update notice and b
 
 ## Later: headless servers
 
-Not part of the milestones above. Run `devt-tunnel` on a headless server and manage it through its daemon socket, similar to `docker context`. The API has no remote transport today, so this needs its own design for reaching the socket and for authorization: proposed in [design/contexts.md](design/contexts.md).
+Not part of the milestones above. Run `devt-tunnel` on a headless server and manage it through its daemon socket, similar to `docker context`. The API has no remote transport today, so this needs its own design for reaching the socket and for authorization: proposed in [design/remote.md](design/remote.md).
 
 Groundwork when this starts:
 
