@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -74,7 +75,8 @@ func TestStoreRoundTripAndFind(t *testing.T) {
 	if found, ok := got.Find("prod"); !ok || !reflect.DeepEqual(found, want) {
 		t.Fatalf("find = %+v, %v", found, ok)
 	}
-	if mode := fileMode(t, path); mode.Perm() != 0o600 {
+	// Windows has no POSIX permission bits to check.
+	if mode := fileMode(t, path); runtime.GOOS != "windows" && mode.Perm() != 0o600 {
 		t.Fatalf("mode = %o", mode.Perm())
 	}
 	again, err := NewStore(path).Load()

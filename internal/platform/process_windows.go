@@ -2,6 +2,7 @@ package platform
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -73,12 +74,24 @@ func (p osProcess) exited() {
 }
 
 // ProcessIdentity returns a value that changes if the PID is reused.
+// stillActive is the exit code Windows reports for a process that has not exited.
+const stillActive = 259
+
 func ProcessIdentity(pid int) (string, error) {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
 	if err != nil {
 		return "", err
 	}
 	defer windows.CloseHandle(h)
+	// An exited process stays openable while anyone holds a handle to it, so
+	// only a process still running has an identity.
+	var code uint32
+	if err := windows.GetExitCodeProcess(h, &code); err != nil {
+		return "", err
+	}
+	if code != stillActive {
+		return "", os.ErrProcessDone
+	}
 	var created, exit, kernel, user windows.Filetime
 	if err := windows.GetProcessTimes(h, &created, &exit, &kernel, &user); err != nil {
 		return "", err
