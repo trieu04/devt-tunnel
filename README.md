@@ -12,35 +12,20 @@
 
 ## Project Overview
 
-> **Connect your tunnels in one click.**
+> **Your tunnels and commands, one click away.**
 >
-> SSH, cloudflared, ngrok and custom commands, all in one place and without memorizing flags.
+> A GUI to manage SSH tunnels and to launch your own commands, without memorizing flags. Also works with cloudflared and ngrok.
 
-devt-tunnel is a desktop app to define, find and run tunnels. It drives the binaries already installed on the machine and reuses `~/.ssh/config`.
+devT Tunnel is a GUI app for managing tunnels and launching commands.
 
 - The **desktop app** is the main product.
-- The **`devt-tunnel` command line** complements it: people and agents use it to create managed tunnels in place of plain `ssh`, `ngrok` or `cloudflared` commands.
-- **MCP** is a secondary channel for agents to create tunnels, with approval in the app according to policy.
-
-> [!IMPORTANT]
-> **Early code base, no public release yet.** Features are implemented and tested automatically, but only macOS has been checked by a person in the native app.
->
-> | Area | State |
-> | --- | --- |
-> | Desktop app, daemon and tunnel engine | Native macOS acceptance passed |
-> | `devt-tunnel` CLI, policy and approvals | Implemented; native macOS approval passed |
-> | MCP server | Implemented with automated checks; real-client check pending |
-> | Windows and Linux | Compile in CI; not yet run on a real desktop |
-> | Installers | Unsigned builds automated; signing needs owner infrastructure |
->
-> Open work is in the [roadmap](docs/roadmap.md).
+- The **`devt-tunnel` command line** complements it: people and agents use it to create and start managed tunnels, particularly useful on headless servers.
 
 ## Features
 
-- **Four tunnel types**: SSH (`-L`, `-R`, `-D` forwards), Cloudflared (named or quick), ngrok, and any custom command.
+- **Tunnels and command launcher**: SSH (`-L`, `-R`, `-D` forwards), Cloudflared and ngrok tunnels, plus any custom command launched and supervised the same way.
 - **Global quick launch**: A shortcut from anywhere (⌥Space on macOS, Ctrl+Alt+Space on Windows and Linux) to search by name, host or port and start or stop with Enter.
 - **Create without memorizing flags**: Start from an `~/.ssh/config` host, a pasted `ssh`, `ngrok` or `cloudflared` command, or manual input.
-- **What you see is what runs**: The editor shows the exact generated command and checks it before saving: resolved binary, host alias, port conflicts, unsafe flags and missing secrets.
 - **Supervised processes**: Readiness detection, live logs, automatic reconnect with backoff, recovery after sleep and wake, and a stop that takes the whole process tree with it.
 - **Profiles and groups**: Share an SSH config file across tunnels with a profile, and start or stop a whole stack with a group.
 - **Vault**: API keys, tunnel tokens and passphrases stay in the OS keychain and are referenced by name. Revealing one requires OS authentication.
@@ -55,11 +40,11 @@ The app uses the binaries on your system and does not bundle `ssh`, `ngrok` or `
 
 ### Packages
 
-Release artifacts are created as a draft from `v*` tags. Until signed artifacts are published, [build from source](#build-from-source). Files named `-unsigned` are for testers only.
+Download the package for your platform from [GitHub Releases](https://github.com/trieu04/devt-tunnel/releases/latest), or [build from source](#build-from-source).
 
 | Platform | Package | Notes |
 | --- | --- | --- |
-| macOS | `.dmg` | Once signed releases exist |
+| macOS | `.dmg` | |
 | Windows 10/11 | NSIS installer | Windows 10 may install the WebView2 runtime during setup |
 | Ubuntu 24.04+, Debian 13+, Fedora | `.deb` or `.rpm` | GNOME may need a StatusNotifierItem extension for a tray icon |
 
@@ -206,7 +191,7 @@ Copy `tunnels.toml` after reviewing its hostnames, paths and custom commands. It
 <details>
   <summary><strong>Can I manage tunnels on a headless server?</strong></summary>
 
-Not yet. Running `devt-tunnel` on a server and managing it through its daemon socket, similar to `docker context`, is a [later stage](docs/roadmap.md#later-headless-servers).
+Yes. Run `devt-tunnel` on the server and reach its daemon over SSH with a context, similar to `docker context`. See [contexts](docs/cli/contexts.md).
 </details>
 
 ## Documentation
@@ -219,7 +204,7 @@ Not yet. Running `devt-tunnel` on a server and managing it through its daemon so
 | [Architecture](docs/architecture.md) | Process model, SSH, secrets, storage, decisions |
 | [Platform](docs/platform.md) | Stack, per-OS differences, validation matrix |
 | [Control plane](docs/design/control-plane.md), [CLI](docs/design/cli.md), [MCP](docs/design/mcp.md) | Daemon API, policy and interface contracts |
-| [Roadmap](docs/roadmap.md), [release checklist](docs/release.md) | Open work and shipping |
+| [Release checklist](docs/release.md) | Shipping |
 
 ## Contributing
 

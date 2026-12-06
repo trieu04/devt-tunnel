@@ -8,9 +8,9 @@
 			"FileVersion": "1.2.1",
 			"ProductVersion": "1.2.1",
 			"CompanyName": "trieu04",
-			"FileDescription": "Run SSH, cloudflared, ngrok and custom-command tunnels from one place",
+			"FileDescription": "GUI app to manage tunnels and launch commands",
 			"LegalCopyright": "(c) 2026 trieu04",
-			"ProductName": "devt-tunnel",
+			"ProductName": "devT Tunnel",
 			"Comments": "This is a comment"
 		}
 	}

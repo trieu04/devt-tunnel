@@ -1,7 +1,7 @@
 [Desktop Entry]
 Version=1.0
-Name=devt-tunnel
-Comment=Run SSH, cloudflared, ngrok and custom-command tunnels from one place
+Name=devT Tunnel
+Comment=GUI app to manage tunnels and launch commands
 # The Exec line includes %u to pass the URL to the application
 Exec=/usr/local/bin/devt-tunnel-desktop %u
 Terminal=false

@@ -1,6 +1,6 @@
 # `devt-tunnel` command line
 
-Status: implemented. Open acceptance is in the [roadmap](../roadmap.md). Architecture and rationale are in [control-plane.md](control-plane.md).
+Status: implemented. Architecture and rationale are in [control-plane.md](control-plane.md).
 
 `devt-tunnel` complements the desktop app: people and agents use it to create managed tunnels in place of plain commands. This file is the contract for behavior a command listing cannot express. Commands and flags are in the [generated reference](../cli/reference/devt-tunnel.md); usage is in the [guides](../cli/quickstart.md).
 

@@ -11,7 +11,7 @@
     !define INFO_COMPANYNAME "trieu04"
 !endif
 !ifndef INFO_PRODUCTNAME
-    !define INFO_PRODUCTNAME "devt-tunnel"
+    !define INFO_PRODUCTNAME "devT Tunnel"
 !endif
 !ifndef INFO_PRODUCTVERSION
     !define INFO_PRODUCTVERSION "1.2.1"

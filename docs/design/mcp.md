@@ -1,6 +1,6 @@
 # MCP server
 
-Status: implemented with automated checks; real-client acceptance is on the [roadmap](../roadmap.md). Ownership, policy and the threat model are in [control-plane.md](control-plane.md). Setup and usage are in the [agent guide](../cli/agents.md).
+Status: implemented with automated checks; real-client acceptance is open. Ownership, policy and the threat model are in [control-plane.md](control-plane.md). Setup and usage are in the [agent guide](../cli/agents.md).
 
 ## Terminology
 

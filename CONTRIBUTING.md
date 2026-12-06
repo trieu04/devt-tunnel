@@ -53,5 +53,5 @@ The rules that keep this layout are in [docs/platform.md](docs/platform.md#rules
 
 - Branch from `main` and open the pull request against it.
 - Commit messages follow Conventional Commits, for example `feat(cli): ...` or `fix(ci): ...`.
-- Keep `docs/` in step with behavior. Open work belongs in the [roadmap](docs/roadmap.md).
+- Keep `docs/` in step with behavior.
 - Say where a check ran: unit test, `internal/e2e`, server-mode browser or native window. CI and cross-compilation are not desktop acceptance.

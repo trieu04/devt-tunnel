@@ -116,8 +116,6 @@ Daemon-client checks, in a native window on Windows and Linux: first launch star
 - Native sleep and wake recovery passed.
 - Binary is 9.4 MB plus a 4.6 MB helper; idle memory and installer size not recorded.
 
-Remaining work is in the [roadmap](roadmap.md).
-
 **Decision rule:**
 
 - Checks 4–9 fail for reasons in our own code: fix them; the stack is unaffected.

@@ -1,4 +1,4 @@
-// devt-tunnel: define, find and run tunnels from one place.
+// devt-tunnel: a GUI app to manage tunnels and launch commands.
 package main
 
 import (
@@ -36,8 +36,8 @@ func main() {
 		log.Fatal(err)
 	}
 	app := application.New(application.Options{
-		Name:        "devt-tunnel",
-		Description: "Run SSH, cloudflared, ngrok and custom-command tunnels from one place",
+		Name:        "devT Tunnel",
+		Description: "GUI app to manage tunnels and launch commands",
 		Services:    []application.Service{application.NewService(svc)},
 		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(dist)},
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},

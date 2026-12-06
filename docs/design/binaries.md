@@ -1,6 +1,6 @@
 # Binaries: selection and download
 
-Status: implemented (cloudflared); acceptance open. B1, B2 and B4 accepted; B3 (ngrok) still open. Work is tracked in the [roadmap](../roadmap.md#setup-binaries).
+Status: implemented (cloudflared); acceptance open. B1, B2 and B4 accepted; B3 (ngrok) still open.
 
 **Goal:** a person goes from "installed devt-tunnel" to "a tunnel is running" without leaving the app, even when the tunnel's tool is not installed yet. Choosing among several installs takes one click, not a typed path.
 

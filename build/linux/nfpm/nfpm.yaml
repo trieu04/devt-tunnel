@@ -10,7 +10,7 @@ version: ${VERSION}
 section: "default"
 priority: "extra"
 maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
-description: "Run SSH, cloudflared, ngrok and custom-command tunnels from one place"
+description: "GUI app to manage tunnels and launch commands"
 vendor: "trieu04"
 homepage: "https://github.com/trieu04/devt-tunnel"
 license: "Apache-2.0"

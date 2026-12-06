@@ -1,6 +1,6 @@
 # Central tunnel management
 
-Status: implemented. Open acceptance is in the [roadmap](../roadmap.md). Companion contracts: [cli.md](cli.md) and [mcp.md](mcp.md).
+Status: implemented. Companion contracts: [cli.md](cli.md) and [mcp.md](mcp.md).
 
 ## Problem and scope
 

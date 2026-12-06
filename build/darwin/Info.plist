@@ -13,7 +13,7 @@
 		<key>CFBundleIdentifier</key>
 		<string>io.github.trieu04.devt-tunnel</string>
 		<key>CFBundleName</key>
-		<string>devt-tunnel</string>
+		<string>devT Tunnel</string>
 		<key>CFBundlePackageType</key>
 		<string>APPL</string>
 		<key>CFBundleShortVersionString</key>

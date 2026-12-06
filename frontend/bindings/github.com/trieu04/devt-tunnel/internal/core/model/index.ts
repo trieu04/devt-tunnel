@@ -8,6 +8,7 @@ export {
 
 export type {
     Actor,
+    ClientOrigin,
     Cloudflared,
     Command,
     Forward,
