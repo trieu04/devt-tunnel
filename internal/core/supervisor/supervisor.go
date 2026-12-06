@@ -678,11 +678,18 @@ func (m *Manager) runOnce(ctx context.Context, t model.Tunnel, spec command.Spec
 	}
 
 	readyLine := make(chan string, 1)
+	var matchers []func(string)
 	if re := spec.Ready.LogPattern; re != nil {
-		e.log.setOnLine(lineMatcher(re, readyLine))
-	} else {
-		e.log.setOnLine(nil)
+		matchers = append(matchers, lineMatcher(re, readyLine))
 	}
+	// A custom command has no known address, so the first URL it prints stands in for one.
+	var logURL chan string
+	if t.Type == model.TypeCommand {
+		logURL = make(chan string, 1)
+		matchers = append(matchers, firstURL(logURL))
+	}
+	e.log.setOnLine(combineLineHandlers(matchers))
+	foundURL := ""
 	e.log.Note("starting: " + spec.Preview(m.deps.Dialect))
 	proc, err := m.deps.Runner.Start(SpawnRequest{Path: path, Args: spec.Args, Dir: spec.Dir, Env: env, Output: e.log})
 	if err != nil {
@@ -728,9 +735,22 @@ func (m *Manager) runOnce(ctx context.Context, t model.Tunnel, spec command.Spec
 				return wasRunning, errors.New(line)
 			}
 			return wasRunning, err
+		case addr := <-logURL:
+			logURL = nil
+			foundURL = addr
+			if wasRunning {
+				m.update(e, func(s *Status) {
+					if s.State == StateRunning && s.Address == "" {
+						s.Address = addr
+					}
+				})
+			}
 		case addr := <-ready:
 			ready = nil
 			wasRunning = true
+			if addr == "" {
+				addr = foundURL
+			}
 			if addr == "" {
 				addr = defaultAddress(t)
 			}
@@ -830,6 +850,43 @@ var (
 	logfmtField = regexp.MustCompile(`\burl=(\S+)`) // logfmt lines hold several URLs; url= is the public one
 )
 
+// trailingURLPunctuation is prose around a URL, not part of it: "open http://localhost:3000."
+const trailingURLPunctuation = ".,;:!?)]}>"
+
+// urlFromLine returns the first http(s) URL in a log line, without color codes or trailing punctuation.
+func urlFromLine(line string) string {
+	found := urlInLog.FindString(ansiEscape.ReplaceAllString(line, ""))
+	return strings.TrimRight(found, trailingURLPunctuation)
+}
+
+var ansiEscape = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
+
+// firstURL signals the first URL printed by the process, once.
+func firstURL(found chan<- string) func(string) {
+	var once sync.Once
+	return func(line string) {
+		url := urlFromLine(line)
+		if url == "" {
+			return
+		}
+		once.Do(func() { found <- url })
+	}
+}
+
+func combineLineHandlers(handlers []func(string)) func(string) {
+	switch len(handlers) {
+	case 0:
+		return nil
+	case 1:
+		return handlers[0]
+	}
+	return func(line string) {
+		for _, handle := range handlers {
+			handle(line)
+		}
+	}
+}
+
 // lineMatcher signals the first line matching re, with the URL it contains, if any.
 func lineMatcher(re *regexp.Regexp, found chan<- string) func(string) {
 	var once sync.Once
@@ -842,7 +899,7 @@ func lineMatcher(re *regexp.Regexp, found chan<- string) func(string) {
 				found <- m[1]
 				return
 			}
-			found <- urlInLog.FindString(line)
+			found <- urlFromLine(line)
 		})
 	}
 }

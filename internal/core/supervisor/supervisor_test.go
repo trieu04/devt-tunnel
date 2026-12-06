@@ -505,3 +505,34 @@ func contains(list []string, s string) bool {
 	}
 	return false
 }
+
+func TestCommandAddressIsFirstURLInLog(t *testing.T) {
+	r := &fakeRunner{}
+	m := newManager(r, &secret.Memory{}, model.Tunnel{ID: "c", Name: "c", Type: model.TypeCommand,
+		Command: &model.Command{Line: "serve"}})
+	if err := m.Start("c"); err != nil {
+		t.Fatal(err)
+	}
+	p := r.proc(t, 0)
+	if st := waitState(t, m, "c", StateRunning); st.Address != "" {
+		t.Fatalf("address before any URL: %q", st.Address)
+	}
+	io.WriteString(p.req.Output, "compiling\n\x1b[32mOpen http://localhost:3010\x1b[0m.\nalso https://other.example.com\n")
+	eventually(t, func() bool { return state(m, "c").Address == "http://localhost:3010" }, "address from log, have %q", state(m, "c").Address)
+	m.Stop("c")
+}
+
+func TestURLFromLine(t *testing.T) {
+	cases := map[string]string{
+		"no url here":                          "",
+		"Open http://localhost:3010.":          "http://localhost:3010",
+		"(see https://x.example.com/a?b=1)":    "https://x.example.com/a?b=1",
+		"\x1b[1mhttp://127.0.0.1:5173/\x1b[0m": "http://127.0.0.1:5173/",
+		`url="https://q.example.com"`:          "https://q.example.com",
+	}
+	for in, want := range cases {
+		if got := urlFromLine(in); got != want {
+			t.Errorf("urlFromLine(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
