@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("../api", () => ({}));
-import { filterTunnels, matchesSearch } from "./filter";
+import { filterTunnels, matchesSearch, pageGroup } from "./filter";
 import type { TunnelView } from "../api";
 
 function view(partial: Record<string, unknown>, state = "stopped"): TunnelView {
@@ -43,5 +43,12 @@ describe("search and filters", () => {
     expect(ids({ view: "running" })).toEqual(["db"]);
     expect(ids({ group: "public" })).toEqual(["web"]);
     expect(ids({ group: "missing" })).toEqual([]);
+  });
+});
+
+describe("pageGroup", () => {
+  it("reads the group of a group page and nothing from a view", () => {
+    expect(pageGroup("group:backend")).toBe("backend");
+    expect(pageGroup("running")).toBeNull();
   });
 });

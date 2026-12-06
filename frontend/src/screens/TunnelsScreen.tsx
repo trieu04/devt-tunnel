@@ -7,7 +7,7 @@ import { SaveTunnelDialog } from "../SaveTunnelDialog";
 import { binariesParam } from "../lib/binaries";
 import { applyLogUpdate } from "../lib/logs";
 import { commandSummary, fitCount } from "../lib/summary";
-import { ViewFilter, filterTunnels, inGroup, isActive } from "../lib/filter";
+import { ListPage, ViewFilter, filterTunnels, inGroup, isActive, pageGroup } from "../lib/filter";
 import {
   ChevronGlyph,
   CopyGlyph,
@@ -31,8 +31,8 @@ export function TunnelsScreen({
   onSelect,
   onNavigate,
   refresh,
-  group: requestedGroup,
-  onGroup,
+  page: requestedPage,
+  onPage,
   query,
   remote,
   activeContext,
@@ -42,15 +42,16 @@ export function TunnelsScreen({
   onSelect: (id: string | null) => void;
   onNavigate: (screen: string, param?: string) => void;
   refresh: () => void;
-  group: string | null;
-  onGroup: (group: string | null) => void;
+  page: ListPage;
+  onPage: (page: ListPage) => void;
   query: string;
   remote: boolean;
   activeContext: string;
 }) {
   const [saving, setSaving] = useState<TunnelView | null>(null);
-  const [view, setView] = useState<ViewFilter>("all");
   const [error, setError] = useState("");
+  const [pending, setPending] = useState<Record<string, "start" | "stop">>({});
+  const [actionErrors, setActionErrors] = useState<Record<string, string>>({});
   const [localForwards, setLocalForwards] = useState<Record<string, LocalForward>>({});
   const [forwardToast, setForwardToast] = useState<LocalForward | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -59,18 +60,25 @@ export function TunnelsScreen({
     hosts: [],
   });
   const tunnels = overview.tunnels ?? [];
+  const { history: urlHistory, remove: removeURL } = useURLHistory(tunnels, activeContext);
   const profiles = overview.profiles ?? [];
   const groups = overview.groups ?? [];
   const profileNames = useMemo(() => new Map(profiles.map((profile) => [profile.id, profile.name])), [profiles]);
   const groupNames = useMemo(() => new Map(groups.map((group) => [group.id, group.name])), [groups]);
-  // A group deleted elsewhere must not leave the list filtered by nothing.
-  const group = requestedGroup !== null && groupNames.has(requestedGroup) ? requestedGroup : null;
-  const scoped = tunnels.filter((item) => inGroup(item, group));
+  // A group deleted elsewhere must not leave the list on a page that no longer exists.
+  const requestedGroup = pageGroup(requestedPage);
+  const page: ListPage = requestedGroup !== null && !groupNames.has(requestedGroup) ? "all" : requestedPage;
+  const group = pageGroup(page);
+  const view: ViewFilter = group === null ? (page as ViewFilter) : "all";
+  const members = tunnels.filter((item) => inGroup(item, group));
   const visible = useMemo(() => filterTunnels(tunnels, { query, view, group }), [tunnels, query, view, group]);
   const selected = visible.find((item) => item.tunnel.id === selectedId) ?? visible[0] ?? null;
   const running = tunnels.filter((item) => isActive(item.status.state)).length;
   const favorites = tunnels.filter((item) => item.tunnel.favorite).length;
 
+  useEffect(() => {
+    if (page !== requestedPage) onPage(page);
+  }, [page, requestedPage, onPage]);
   useEffect(() => {
     if ((selected?.tunnel.id ?? null) !== selectedId) onSelect(selected?.tunnel.id ?? null);
   }, [selectedId, selected, onSelect]);
@@ -113,56 +121,79 @@ export function TunnelsScreen({
     }
     setError("");
     try {
-      const result = await Service.ForwardToLocal(tunnelID, listen);
+      const result = await Service.ForwardToLocal(tunnelID, endpointOf(listen));
       setLocalForwards((current) => ({ ...current, [key]: result }));
       setForwardToast(result);
     } catch (reason) {
       setError(String(reason));
     }
   };
+  /** Group and other list-wide actions report in the banner. */
   const run = (operation: Promise<unknown>) => {
     setError("");
     operation.catch((reason) => setError(String(reason))).finally(refresh);
   };
+  /** Start or stop one tunnel: the row shows progress and its own error. */
+  const toggle = (item: TunnelView) => {
+    const id = item.tunnel.id;
+    if (pending[id]) return;
+    setPending((current) => ({ ...current, [id]: isActive(item.status.state) ? "stop" : "start" }));
+    setActionErrors(({ [id]: _cleared, ...rest }) => rest);
+    Service.Toggle(id)
+      .catch((reason) => setActionErrors((current) => ({ ...current, [id]: String(reason) })))
+      .finally(() => {
+        setPending(({ [id]: _done, ...rest }) => rest);
+        refresh();
+      });
+  };
   const activeGroup = groups.find((item) => item.id === group);
-  const scopedRunning = scoped.filter((item) => isActive(item.status.state)).length;
+  const membersRunning = members.filter((item) => isActive(item.status.state)).length;
+  const viewCounts: Record<ViewFilter, number> = { all: tunnels.length, running, favorites };
 
   return (
     <div className="tunnels-layout">
-      {forwardToast && (
-        <div className="banner">
-          <span>Forwarded to Local at {forwardToast.listen}.</span>
-          <span className="actions">
-            <button
-              onClick={() => {
-                const href = localWebURL(forwardToast.listen);
-                if (href) void openURL(href);
-              }}
-            >
-              Open
-            </button>
-            <button aria-label="Dismiss forwarded endpoint" onClick={() => setForwardToast(null)}>
+      <div aria-live="polite">
+        {forwardToast && (
+          <div className="banner">
+            <span>Forwarded to Local at {forwardToast.listen}.</span>
+            <span className="actions">
+              <button
+                onClick={() => {
+                  const href = localWebURL(forwardToast.listen);
+                  if (href) void openURL(href);
+                }}
+              >
+                Open
+              </button>
+              <button aria-label="Dismiss forwarded endpoint" onClick={() => setForwardToast(null)}>
+                ×
+              </button>
+            </span>
+          </div>
+        )}
+        {overview.configError && <div className="banner banner-error">{overview.configError}</div>}
+        {error && (
+          <div className="banner banner-error" role="alert">
+            <span>{error}</span>
+            <button aria-label="Dismiss error" onClick={() => setError("")}>
               ×
             </button>
-          </span>
-        </div>
-      )}
-      {overview.configError && <div className="banner banner-error">{overview.configError}</div>}
-      {error && <div className="banner banner-error">{error}</div>}
+          </div>
+        )}
+      </div>
       <div className="body tunnel-workspace">
-        <nav className="sidebar" aria-label="Filters">
+        <nav className="sidebar" aria-label="Tunnel pages">
           <div className="sidebar-group">
             <h2>View</h2>
             {(["all", "running", "favorites"] as ViewFilter[]).map((value) => (
-              <button className="nav" key={value} aria-pressed={view === value} onClick={() => setView(value)}>
+              <button
+                className="nav"
+                key={value}
+                aria-current={page === value ? "page" : undefined}
+                onClick={() => onPage(value)}
+              >
                 <span>{capitalize(value)}</span>
-                <span className="nav-count">
-                  {value === "all"
-                    ? scoped.length
-                    : value === "running"
-                      ? scopedRunning
-                      : scoped.filter((item) => item.tunnel.favorite).length}
-                </span>
+                <span className="nav-count">{viewCounts[value]}</span>
               </button>
             ))}
           </div>
@@ -178,8 +209,8 @@ export function TunnelsScreen({
                 key={item.id}
                 name={item.name}
                 members={tunnels.filter((view) => inGroup(view, item.id))}
-                selected={group === item.id}
-                onSelect={() => onGroup(group === item.id ? null : item.id)}
+                current={group === item.id}
+                onOpen={() => onPage(`group:${item.id}`)}
                 onStart={() => run(Service.StartGroup(item.id))}
                 onStop={() => run(Service.StopGroup(item.id))}
               />
@@ -202,27 +233,30 @@ export function TunnelsScreen({
         <main className="tunnel-list" role="list">
           <div className="list-heading">
             <div className="list-title">
-              <h1>{activeGroup?.name ?? "All tunnels"}</h1>
+              {activeGroup && <span className="eyebrow">Group</span>}
+              <h1>{activeGroup?.name ?? PAGE_TITLES[view]}</h1>
               {activeGroup?.description && <p className="muted">{activeGroup.description}</p>}
               <span className="list-summary">
-                {visible.length} shown · {activeGroup ? `${scopedRunning} of ${scoped.length}` : running} running
-                {favorites && !activeGroup ? ` · ${favorites} favorites` : ""}
+                {activeGroup
+                  ? `${members.length} ${members.length === 1 ? "tunnel" : "tunnels"} · ${membersRunning} running`
+                  : `${visible.length} shown · ${running} running`}
+                {query ? ` · filtered by “${query}”` : ""}
               </span>
             </div>
             {activeGroup && (
               <div className="actions">
-                <button
-                  className="primary"
-                  disabled={scoped.length === 0}
-                  onClick={() => run(Service.StartGroup(activeGroup.id))}
-                >
-                  <PlayGlyph />
-                  Start all
-                </button>
-                <button disabled={scopedRunning === 0} onClick={() => run(Service.StopGroup(activeGroup.id))}>
-                  <StopGlyph />
-                  Stop all
-                </button>
+                {membersRunning < members.length && (
+                  <button className="primary" onClick={() => run(Service.StartGroup(activeGroup.id))}>
+                    <PlayGlyph />
+                    Start all
+                  </button>
+                )}
+                {membersRunning > 0 && (
+                  <button onClick={() => run(Service.StopGroup(activeGroup.id))}>
+                    <StopGlyph />
+                    Stop all
+                  </button>
+                )}
                 <button onClick={() => onNavigate("groups", activeGroup.id)}>Edit group</button>
               </div>
             )}
@@ -231,11 +265,13 @@ export function TunnelsScreen({
             <Empty
               query={query}
               hasTunnels={tunnels.length > 0}
-              group={activeGroup && scoped.length === 0 ? activeGroup : undefined}
+              view={view}
+              group={activeGroup && members.length === 0 ? activeGroup : undefined}
               matchingHost={
                 sshInfo.hosts.find((host) => host.alias.toLowerCase().includes(query.trim().toLowerCase()))?.alias
               }
               onNavigate={onNavigate}
+              onShowAll={() => onPage("all")}
             />
           ) : (
             visible.map((item) => (
@@ -245,9 +281,15 @@ export function TunnelsScreen({
                 selected={selected?.tunnel.id === item.tunnel.id}
                 profileNames={profileNames}
                 groupNames={groupNames}
+                hideGroup={group}
                 now={now}
+                pending={pending[item.tunnel.id]}
+                urlHistory={urlHistory[item.tunnel.id]}
+                onRemoveURL={(url) => removeURL(item.tunnel.id, url)}
+                actionError={actionErrors[item.tunnel.id]}
+                onDismissError={() => setActionErrors(({ [item.tunnel.id]: _gone, ...rest }) => rest)}
                 onSelect={() => onSelect(item.tunnel.id)}
-                onToggle={() => run(Service.Toggle(item.tunnel.id))}
+                onToggle={() => toggle(item)}
                 onFavorite={() => run(Service.SetFavorite(item.tunnel.id, !item.tunnel.favorite))}
                 onVault={() => onNavigate("settings", "vault")}
                 onEdit={() => onNavigate("editor", `edit:${item.tunnel.id}`)}
@@ -265,7 +307,9 @@ export function TunnelsScreen({
             profileNames={profileNames}
             groupNames={groupNames}
             now={now}
+            pending={pending[selected.tunnel.id]}
             onNavigate={onNavigate}
+            onToggle={() => toggle(selected)}
             run={run}
             onSave={() => setSaving(selected)}
           />
@@ -274,30 +318,79 @@ export function TunnelsScreen({
       {saving && (
         <SaveTunnelDialog key={saving.tunnel.id} view={saving} onClose={() => setSaving(null)} onSaved={refresh} />
       )}
-      <footer className="statusbar">
-        <span>{running} running</span>
-        <span>
-          OpenSSH · <span className="mono">{sshInfo.path}</span> · {sshInfo.hosts.length} hosts
-        </span>
-        <span>Secrets in {overview.keychainName || "OS keychain"}</span>
-        <span className="status-shortcuts">⌘K quick launch · ⌘N new · ⌘E edit · ⌘↵ start/stop</span>
-      </footer>
     </div>
   );
 }
 
+const URL_HISTORY_LIMIT = 10;
+
+/**
+ * The URLs each command tunnel printed, newest first, kept across runs and app restarts.
+ * Per context, since tunnel ids are only unique within one daemon.
+ */
+function useURLHistory(tunnels: TunnelView[], context: string) {
+  const key = `devt-tunnel.url-history.${context}`;
+  const read = (): Record<string, string[]> => {
+    try {
+      return JSON.parse(window.localStorage.getItem(key) || "{}");
+    } catch {
+      return {};
+    }
+  };
+  const [history, setHistory] = useState<Record<string, string[]>>(read);
+  // The address last recorded per tunnel: a URL removed by the person comes back only with a new run.
+  const seen = useRef<Record<string, string>>({});
+  const save = (next: Record<string, string[]>) => {
+    setHistory(next);
+    window.localStorage.setItem(key, JSON.stringify(next));
+  };
+  useEffect(() => {
+    seen.current = {};
+    setHistory(read());
+  }, [key]);
+  useEffect(() => {
+    let next = history;
+    for (const item of tunnels) {
+      const id = item.tunnel.id;
+      const address = item.tunnel.type === "command" && item.status.state === "running" ? item.status.address : "";
+      if (!address || seen.current[id] === address) continue;
+      seen.current[id] = address;
+      const list = next[id] ?? [];
+      if (list[0] === address) continue;
+      next = { ...next, [id]: [address, ...list.filter((url) => url !== address)].slice(0, URL_HISTORY_LIMIT) };
+    }
+    if (next !== history) save(next);
+  }, [tunnels, history]);
+  const remove = (id: string, url: string) => {
+    const list = (history[id] ?? []).filter((item) => item !== url);
+    const { [id]: _old, ...rest } = history;
+    save(list.length ? { ...rest, [id]: list } : rest);
+  };
+  return { history, remove };
+}
+
+const PAGE_TITLES: Record<ViewFilter, string> = {
+  all: "All tunnels",
+  running: "Running",
+  favorites: "Favorites",
+};
+
 function Empty({
   query,
   hasTunnels,
+  view,
   group,
   matchingHost,
   onNavigate,
+  onShowAll,
 }: {
   query: string;
   hasTunnels: boolean;
+  view: ViewFilter;
   group?: { id: string; name: string };
   matchingHost?: string;
   onNavigate: (screen: string, param?: string) => void;
+  onShowAll: () => void;
 }) {
   if (group)
     return (
@@ -314,8 +407,15 @@ function Empty({
   if (hasTunnels && !query)
     return (
       <div className="empty">
-        <h1>No tunnels match these filters</h1>
-        <p className="muted">Clear the view or group in the sidebar to see more.</p>
+        <h1>{view === "running" ? "Nothing is running" : view === "favorites" ? "No favorites yet" : "No tunnels"}</h1>
+        <p className="muted">
+          {view === "favorites"
+            ? "Mark a tunnel with ☆ to keep it here and in the tray."
+            : "Start a tunnel from All tunnels or with ⌘K."}
+        </p>
+        <div className="actions">
+          <button onClick={onShowAll}>Show all tunnels</button>
+        </div>
       </div>
     );
   return (
@@ -344,19 +444,19 @@ function Empty({
   );
 }
 
-/** A sidebar group: selecting filters the list, the button acts on the whole group. */
+/** A sidebar group opens its own page; the button acts on the whole group. */
 function GroupNav({
   name,
   members,
-  selected,
-  onSelect,
+  current,
+  onOpen,
   onStart,
   onStop,
 }: {
   name: string;
   members: TunnelView[];
-  selected: boolean;
-  onSelect: () => void;
+  current: boolean;
+  onOpen: () => void;
   onStart: () => void;
   onStop: () => void;
 }) {
@@ -364,8 +464,8 @@ function GroupNav({
   const failed = members.some((item) => item.status.state === "failed");
   const state = failed ? "failed" : running === 0 ? "stopped" : running === members.length ? "running" : "starting";
   return (
-    <div className={`group-nav ${selected ? "group-nav-selected" : ""}`}>
-      <button className="nav" aria-pressed={selected} onClick={onSelect}>
+    <div className={`group-nav ${current ? "group-nav-current" : ""}`}>
+      <button className="nav" aria-current={current ? "page" : undefined} onClick={onOpen}>
         <span className={`status-dot status-dot-${state}`} />
         <span className="nav-label">{name}</span>
         <span className="nav-count">
@@ -436,7 +536,13 @@ function TunnelRow({
   selected,
   profileNames,
   groupNames,
+  hideGroup,
   now,
+  pending,
+  urlHistory,
+  onRemoveURL,
+  actionError,
+  onDismissError,
   onSelect,
   onToggle,
   onFavorite,
@@ -451,7 +557,14 @@ function TunnelRow({
   selected: boolean;
   profileNames: Map<string, string>;
   groupNames: Map<string, string>;
+  /** The group whose page this is: its chip would only repeat the heading. */
+  hideGroup: string | null;
   now: number;
+  pending?: "start" | "stop";
+  urlHistory?: string[];
+  onRemoveURL: (url: string) => void;
+  actionError?: string;
+  onDismissError: () => void;
   onSelect: () => void;
   onToggle: () => void;
   onFavorite: () => void;
@@ -462,26 +575,38 @@ function TunnelRow({
   localForwards: Record<string, LocalForward>;
   onForwardToLocal: (tunnelID: string, listen: string) => Promise<void>;
 }) {
-  const forwards = displayForwards(view);
-  const [expanded, setExpanded] = useState(forwards.length > 0 || !!view.status.error);
+  const forwards = displayForwards(view, urlHistory);
   const active = isActive(view.status.state);
+  const error = view.status.error || actionError || "";
+  // Running tunnels show where to reach them; stopped ones stay one line until opened.
+  const [manual, setManual] = useState<boolean | null>(null);
+  const expanded = forwards.length > 0 && (manual ?? active);
   const command = commandSummary(view.tunnel);
   const uptime = runningTime(view, now);
-  const groupLabels = (view.tunnel.groups ?? []).map((group) => groupNames.get(group) ?? group);
+  const groupLabels = (view.tunnel.groups ?? [])
+    .filter((group) => group !== hideGroup)
+    .map((group) => groupNames.get(group) ?? group);
   return (
     <article
       role="listitem"
-      className={`tunnel-card ${selected ? "tunnel-card-selected" : ""} ${(expanded && forwards.length > 0) || view.status.error ? "tunnel-card-with-children" : ""} ${view.status.error ? "tunnel-card-with-error" : ""}`}
+      className={`tunnel-card ${active ? "tunnel-card-active" : ""} ${selected ? "tunnel-card-selected" : ""} ${expanded || error ? "tunnel-card-with-children" : ""} ${error ? "tunnel-card-with-error" : ""}`}
     >
       <div className="tunnel-row" onClick={onSelect}>
-        <button
-          className="row-expand icon-button"
-          onClick={() => setExpanded(!expanded)}
-          aria-label={`${expanded ? "Collapse" : "Expand"} ${view.tunnel.name}`}
-          aria-expanded={expanded}
-        >
-          <ChevronGlyph expanded={expanded} />
-        </button>
+        {forwards.length > 0 ? (
+          <button
+            className="row-expand icon-button"
+            onClick={(event) => {
+              event.stopPropagation();
+              setManual(!expanded);
+            }}
+            aria-label={`${expanded ? "Hide" : "Show"} ${forwards.length === 1 ? "endpoint" : "endpoints"} of ${view.tunnel.name}`}
+            aria-expanded={expanded}
+          >
+            <ChevronGlyph expanded={expanded} />
+          </button>
+        ) : (
+          <span className="row-expand" aria-hidden="true" />
+        )}
         <span className={`status-dot status-dot-${view.status.state}`} />
         <div className="row-main">
           <span className="row-line-top">
@@ -489,7 +614,11 @@ function TunnelRow({
               <button
                 className={`favorite-action ${view.tunnel.favorite ? "favorite-on" : ""}`}
                 aria-label={`${view.tunnel.favorite ? "Remove from" : "Add to"} favorites`}
-                onClick={onFavorite}
+                aria-pressed={!!view.tunnel.favorite}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onFavorite();
+                }}
               >
                 {view.tunnel.favorite ? "★" : "☆"}
               </button>
@@ -515,23 +644,32 @@ function TunnelRow({
             {view.status.stale && <span className="stale-pill">Restart to apply changes</span>}
           </span>
         </div>
-        <span className="row-state">
-          <StateBadge state={view.status.state} />
-          {uptime && <span className="row-uptime">{uptime}</span>}
+        <span className="row-state" aria-live="polite">
+          {pending ? (
+            <span className="state state-starting">{pending === "start" ? "Starting…" : "Stopping…"}</span>
+          ) : (
+            <StateBadge state={view.status.state} />
+          )}
+          {uptime && !pending && <span className="row-uptime">{uptime}</span>}
         </span>
         <button
           className={`row-action ${active ? "row-action-stop" : "row-action-start"}`}
           onClick={onToggle}
           aria-label={`${active ? "Stop" : "Start"} ${view.tunnel.name}`}
-          disabled={view.status.state === "keyring_unavailable"}
+          title={active ? "Stop" : "Start"}
+          aria-busy={!!pending}
+          disabled={!!pending || view.status.state === "keyring_unavailable"}
         >
-          {active ? <StopGlyph /> : <PlayGlyph />}
+          {pending ? <span className="spinner" aria-hidden="true" /> : active ? <StopGlyph /> : <PlayGlyph />}
         </button>
       </div>
-      {expanded && forwards.length > 0 && (
+      {expanded && (
         <div className="forward-list">
           {forwards.map((forward, index) => (
-            <div className="forward-row" key={`${forward.kind}:${forward.bind}:${index}`}>
+            <div
+              className={`forward-row ${forward.past ? "forward-row-past" : ""}`}
+              key={`${forward.kind}:${forward.bind}:${index}`}
+            >
               <span className="forward-kind" title={forward.hint}>
                 {forward.kind}
               </span>
@@ -546,21 +684,37 @@ function TunnelRow({
                 forwarded={localForwards[`${view.tunnel.id}\u0000${forward.bind}`]}
                 onForward={() => onForwardToLocal(view.tunnel.id, forward.bind)}
               />
-              <span className="forward-arrow">→</span>
-              <ForwardEndpoint
-                value={forward.target}
-                label={forwardLabel(forward.kind, forward.target)}
-                href={forward.targetHref}
-                className="forward-target"
-                remoteLocal={remote && forward.targetLocal && view.status.state === "running"}
-                contextual={remote}
-                contextName={activeContext}
-                forwarded={localForwards[`${view.tunnel.id}\u0000${forward.target}`]}
-                onForward={() => onForwardToLocal(view.tunnel.id, forward.target)}
-              />
+              {forward.target !== undefined && (
+                <>
+                  <span className="forward-arrow">→</span>
+                  <ForwardEndpoint
+                    value={forward.target}
+                    label={forwardLabel(forward.kind, forward.target)}
+                    href={forward.targetHref}
+                    className="forward-target"
+                    remoteLocal={remote && forward.targetLocal && view.status.state === "running"}
+                    contextual={remote}
+                    contextName={activeContext}
+                    forwarded={localForwards[`${view.tunnel.id}\u0000${forward.target}`]}
+                    onForward={() => onForwardToLocal(view.tunnel.id, forward.target!)}
+                  />
+                </>
+              )}
+              {forward.target === undefined && <span className="spacer" />}
+              {forward.removable && (
+                <button
+                  className="icon-button danger-ghost"
+                  aria-label={`Remove ${forward.bind} from history`}
+                  title="Remove from history"
+                  onClick={() => onRemoveURL(forward.bind)}
+                >
+                  <TrashGlyph />
+                </button>
+              )}
               <button
                 className="icon-button"
                 aria-label={`Copy ${remote ? `${activeContext}: ` : ""}${forward.copy}`}
+                title="Copy"
                 onClick={() => navigator.clipboard.writeText(forward.copy)}
               >
                 <CopyGlyph />
@@ -569,13 +723,15 @@ function TunnelRow({
           ))}
         </div>
       )}
-      {view.status.error && (
-        <div className="row-error">
-          <span>{view.status.error}</span>
+      {error && (
+        <div className="row-error" role="alert">
+          <span>{error}</span>
           {view.status.state === "needs_token" ? (
             <button onClick={onVault}>Add token in Vault</button>
-          ) : (
+          ) : view.status.error ? (
             <button onClick={onEdit}>Edit tunnel</button>
+          ) : (
+            <button onClick={onDismissError}>Dismiss</button>
           )}
         </div>
       )}
@@ -588,7 +744,9 @@ function Detail({
   profileNames,
   groupNames,
   now,
+  pending,
   onNavigate,
+  onToggle,
   run,
   onSave,
 }: {
@@ -596,7 +754,9 @@ function Detail({
   profileNames: Map<string, string>;
   groupNames: Map<string, string>;
   now: number;
+  pending?: "start" | "stop";
   onNavigate: (screen: string, param?: string) => void;
+  onToggle: () => void;
   run: (operation: Promise<unknown>) => void;
   onSave: () => void;
 }) {
@@ -669,20 +829,21 @@ function Detail({
       Service.WatchLogs("");
     };
   }, [view.tunnel.id]);
+  const origin = tunnelOrigin(view);
+  // What identifies the tunnel first; process details last.
   const facts = [
-    { key: "Source", value: tunnelSubtitle(view) },
+    { key: origin.label, value: origin.value },
     {
       key: "Profile",
       value: view.tunnel.profile ? (profileNames.get(view.tunnel.profile) ?? view.tunnel.profile) : "None",
     },
     { key: "Groups", value: view.tunnel.groups?.map((id) => groupNames.get(id) ?? id).join(", ") || "None" },
-    { key: "Forwards", value: String(displayForwards(view).length) },
     { key: "Auto-reconnect", value: view.tunnel.reconnect ? "On" : "Off" },
-    { key: "PID", value: view.status.pid ? String(view.status.pid) : "—" },
     {
       key: "Uptime",
       value: runningTime(view, now) || "—",
     },
+    { key: "PID", value: view.status.pid ? String(view.status.pid) : "—" },
     {
       key: "Tool",
       value: view.toolPath || (
@@ -711,11 +872,16 @@ function Detail({
     >
       <div className="detail-head">
         <div>
-          <span className="eyebrow">{view.tunnel.type}</span>
+          <span className="eyebrow">{TYPE_LABELS[view.tunnel.type] ?? view.tunnel.type}</span>
           <h2>{view.tunnel.name}</h2>
           <div className="detail-head-actions">
-            <button className={active ? "" : "primary"} onClick={() => run(Service.Toggle(view.tunnel.id))}>
-              {active ? "Stop" : "Start"}
+            <button
+              className={active ? "" : "primary"}
+              onClick={onToggle}
+              disabled={!!pending || view.status.state === "keyring_unavailable"}
+              aria-busy={!!pending}
+            >
+              {pending === "start" ? "Starting…" : pending === "stop" ? "Stopping…" : active ? "Stop" : "Start"}
             </button>
             <button onClick={() => onNavigate("editor", `edit:${view.tunnel.id}`)}>Edit</button>
           </div>
@@ -729,6 +895,7 @@ function Detail({
         {view.owner?.ephemeral && <EphemeralTag onSave={onSave} />}
       </div>
       {view.status.error && <p className="error-text">{view.status.error}</p>}
+      {view.status.state === "running" && view.status.address && <DetailAddress address={view.status.address} />}
       <section className="detail-section">
         <div className="section-line">
           <span className="field-label">Command</span>
@@ -851,28 +1018,74 @@ function Detail({
   );
 }
 
-function tunnelSubtitle(view: TunnelView): string {
-  if (view.tunnel.type === "ssh") return `SSH · ${view.tunnel.ssh?.host || view.tunnel.ssh?.hostname || "manual host"}`;
-  if (view.tunnel.type === "ngrok")
-    return `ngrok · ${view.tunnel.ngrok?.domain || view.tunnel.ngrok?.addr || "endpoint"}`;
-  if (view.tunnel.type === "cloudflared")
-    return `Cloudflared · ${view.tunnel.cloudflared?.name || view.tunnel.cloudflared?.url || "quick tunnel"}`;
-  return "Command · custom command";
+const TYPE_LABELS: Record<string, string> = {
+  ssh: "SSH",
+  ngrok: "ngrok",
+  cloudflared: "Cloudflared",
+  command: "Command",
+};
+
+/** The one fact that says what this tunnel connects, labelled for its type. */
+function tunnelOrigin(view: TunnelView): { label: string; value: string } {
+  const tunnel = view.tunnel;
+  if (tunnel.type === "ssh") return { label: "Host", value: tunnel.ssh?.host || tunnel.ssh?.hostname || "Manual host" };
+  if (tunnel.type === "ngrok") return { label: "Domain", value: tunnel.ngrok?.domain || "Assigned by ngrok" };
+  if (tunnel.type === "cloudflared") return { label: "Tunnel", value: tunnel.cloudflared?.name || "Quick tunnel" };
+  return { label: "Directory", value: tunnel.command?.dir || "Default" };
+}
+
+/** Where a running tunnel is reached, first in the panel because it is what people come for. */
+function DetailAddress({ address }: { address: string }) {
+  const href = webURL(address) || localWebURL(address);
+  return (
+    <section className="detail-address">
+      <span className="field-label">Address</span>
+      <div className="detail-address-line">
+        {href ? (
+          <a
+            className="mono"
+            href={href}
+            onClick={(event) => {
+              event.preventDefault();
+              void openURL(href);
+            }}
+          >
+            {address}
+          </a>
+        ) : (
+          <span className="mono">{address}</span>
+        )}
+        <button
+          className="icon-button copy-button"
+          aria-label="Copy address"
+          title="Copy address"
+          onClick={() => navigator.clipboard.writeText(address)}
+        >
+          <CopyGlyph />
+        </button>
+      </div>
+    </section>
+  );
 }
 
 type DisplayForward = {
   kind: string;
   bind: string;
-  target: string;
+  /** Absent when the endpoint stands alone, such as the URL a command printed. */
+  target?: string;
   hint: string;
   copy: string;
   bindHref?: string;
   targetHref?: string;
   bindLocal?: boolean;
   targetLocal?: boolean;
+  /** A remembered URL that the person can drop from the history. */
+  removable?: boolean;
+  /** Not the current address: kept from an earlier run. */
+  past?: boolean;
 };
 
-function displayForwards(view: TunnelView): DisplayForward[] {
+function displayForwards(view: TunnelView, urlHistory: string[] = []): DisplayForward[] {
   const tunnel = view.tunnel;
   if (tunnel.type === "ssh")
     return (tunnel.forwards ?? []).map((forward) => ({
@@ -925,17 +1138,25 @@ function displayForwards(view: TunnelView): DisplayForward[] {
       },
     ];
   }
-  if (tunnel.type === "command" && tunnel.command) {
-    const command = tunnel.command.line || view.preview || "Command";
-    return [
-      {
-        kind: "CMD",
-        bind: command,
-        target: tunnel.command.dir || "Default working directory",
-        hint: tunnel.command.readyLog ? `Ready when log matches ${tunnel.command.readyLog}` : "Supervised command",
-        copy: command,
-      },
-    ];
+  // A command has no configured endpoint: the URLs it printed (found by the daemon) stand in for one,
+  // the current one first, then those remembered from earlier runs.
+  if (tunnel.type === "command") {
+    const live = view.status.state === "running" ? view.status.address || "" : "";
+    return [...new Set([live, ...urlHistory].filter(Boolean))].map((address) => {
+      const local = localWebURL(address);
+      const past = address !== live;
+      return {
+        kind: "URL",
+        bind: address,
+        hint: past ? "Printed by an earlier run" : "First URL in the command's log",
+        copy: address,
+        bindHref: webURL(address) || local,
+        bindLocal: !past && !!local,
+        // The current URL stays while the tunnel runs; only remembered ones can go.
+        removable: past,
+        past,
+      };
+    });
   }
   return [];
 }
@@ -995,6 +1216,15 @@ function ForwardEndpoint({
       {contextual ? `${contextName}: ${label}` : label}
     </span>
   );
+}
+
+/** The host:port part of a URL, which is what a local forward listens for; other endpoints pass through. */
+export function endpointOf(value: string): string {
+  const url = webURL(value);
+  if (!url) return value;
+  const parsed = new URL(url);
+  // hostname keeps the brackets of an IPv6 literal.
+  return `${parsed.hostname}:${parsed.port || (parsed.protocol === "https:" ? "443" : "80")}`;
 }
 
 function forwardLabel(kind: string, value: string): string {

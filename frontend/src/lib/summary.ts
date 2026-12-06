@@ -9,7 +9,8 @@ export function mergeShortFlags(flags: string[]): string[] {
 
 /** One line saying what a tunnel runs. For display only: the preview is the exact command. */
 export function commandSummary(tunnel: Tunnel): string {
-  const parts: (string | undefined)[] = [tunnel.type];
+  // A custom command reads like a shell prompt; the other types name their tool.
+  const parts: (string | undefined)[] = [tunnel.type === "command" ? ">" : tunnel.type];
   if (tunnel.type === "ssh") {
     const ssh = tunnel.ssh;
     const manual = ssh?.hostname && `${ssh.user ? `${ssh.user}@` : ""}${ssh.hostname}`;

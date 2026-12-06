@@ -2,6 +2,13 @@ import type { TunnelView } from "../api";
 
 export type ViewFilter = "all" | "running" | "favorites";
 
+/** What the main list shows: one of the views, or one group. Each is its own page, never combined. */
+export type ListPage = ViewFilter | `group:${string}`;
+
+export function pageGroup(page: ListPage): string | null {
+  return page.startsWith("group:") ? page.slice(6) : null;
+}
+
 const ACTIVE = new Set(["starting", "running", "reconnecting"]);
 
 export function isActive(state: string): boolean {

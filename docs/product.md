@@ -1,6 +1,8 @@
 # Product
 
-**Connect your tunnels in one click.**
+**Your tunnels and commands, one click away.**
+
+devT Tunnel is a GUI app for managing tunnels and launching commands.
 
 ## Goals
 
@@ -13,7 +15,7 @@ The desktop app is the main product. Two other ways in feed the same registry:
 - **`devt-tunnel`** complements the app: people and agents use it to create managed tunnels in place of plain `ssh`, `ngrok` or `cloudflared` commands.
 - **MCP** is a secondary channel for agents to create tunnels. Policy decides what needs a person, who accepts it in the app.
 
-Out of scope: bundling ssh/ngrok/cloudflared in installers, interactive shell sessions. Instead, the app helps set up a missing tool where it is first needed: it lists installs it finds, and can download a pinned, checksum-verified `cloudflared` when a person asks ([binaries design](design/binaries.md)). Managing tunnels on other machines is a [later stage](roadmap.md#later-headless-servers).
+Out of scope: bundling ssh/ngrok/cloudflared in installers, interactive shell sessions. Instead, the app helps set up a missing tool where it is first needed: it lists installs it finds, and can download a pinned, checksum-verified `cloudflared` when a person asks ([binaries design](design/binaries.md)). Tunnels on other machines are managed through [remote contexts](cli/contexts.md).
 
 ## Concepts
 
@@ -54,15 +56,16 @@ Editor checks: resolved binary (with Download or an install hint when missing); 
 
 ## Screens
 
-- **Main:** sidebar with views (All, Running, Favorites), groups with one-click start/stop, search, tunnel list with nested forwards, detail panel (command, PID, uptime, profile, groups, log).
-- **Quick launch (⌘K / global):** results grouped as tunnels, SSH hosts without a tunnel, actions; recently used first.
-- **Tray:** running tunnels and favorites as check items (native tray menus have no switches); links to quick launch and main window. The tray is optional: without a tray host, closing the main window quits the app instead of leaving tunnels running invisibly.
-- **Editor:** type selector, basics (name, profile, groups multi-select, favorite, start on launch, reconnect), type-specific connection, forwards, flags/options, command preview and checks.
+- **Layout:** the list's header holds the logo, the filter box and New tunnel. Every other screen (editor, settings) shares one header: logo, a borderless back arrow, the title, then that screen's actions; the logo and the arrow both lead home, asking first if there are unsaved changes. A bottom bar on every screen holds the context picker (its menu opens upward), the running count, the SSH config and the keychain.
+- **Main:** sidebar of pages: the views (All, Running, Favorites) and one page per group, with one-click start/stop; a filter box; the tunnel list, where running tunnels show their address and endpoints and stopped ones stay one line until opened; detail panel (address, command, profile, groups, uptime, PID, log). A command tunnel's address is the first URL it prints.
+- **Quick launch (⌘K / global):** one window, whichever way it opens; results grouped as tunnels, SSH hosts without a tunnel, actions; recently used first. Escape clears the search, then closes, wherever focus is.
+- **Tray:** a popup with tabs All, Running and Favorites (the last tab is remembered), a filter, and a switch per tunnel; links to quick launch and main window. The tray is optional: without a tray host, closing the main window quits the app instead of leaving tunnels running invisibly.
+- **Editor:** type selector; type-specific connection, with SSH jump hosts (ProxyJump hops in order, or connect directly past the config's ProxyJump); forwards (ports start empty, a host field takes a pasted `host:port`, each row can be duplicated); flags/options. A sidebar holds basics (name, which defaults to what the tunnel connects; profile; groups, with a new group made in place; favorite, start on launch, reconnect), the command preview and checks.
 - **Profiles:** profile list; per profile: name, description, SSH config file, member tunnels (checking one moves it from its other profile), delete (tunnels are kept).
 - **Groups:** group list with running counts; per group: name, description, Start all, Stop all, member tunnels, delete (tunnels are kept).
 - **Vault:** secrets with kind, masked value, users, last use; reveal requires OS authentication.
 
-A tunnel with no profile uses the default SSH config. Starting or stopping a group reports every failure together; selecting a group on the main window only filters the list.
+A tunnel with no profile uses the default SSH config. Starting or stopping a group reports every failure together; a group's page lists its tunnels and acts on them, without combining with the views.
 
 ## Shortcuts
 
@@ -71,7 +74,8 @@ On Windows and Linux, ⌘ maps to Ctrl.
 | Key | Action |
 |---|---|
 | ⌥Space (macOS), Ctrl+Alt+Space (Windows, Linux) | Global quick launch; a registration conflict is reported in the UI |
-| ⌘K | Quick launch in main window |
+| ⌘K | Quick launch from the main window |
+| ⌘F | Filter the tunnel list |
 | ↵ / ⌘↵ (quick launch) | Start/stop / start and copy address |
 | ⌘N / ⌘E | New / edit tunnel |
 | ⌘C / ⌘L (quick launch) | Copy address / open log |

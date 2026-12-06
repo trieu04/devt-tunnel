@@ -1,16 +1,15 @@
-import { KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Service, onQuickOpened } from "../api";
 import { isActive } from "../lib/filter";
 import { SearchGlyph, StateBadge } from "../parts";
 import { useOverview } from "../useOverview";
 import { buildResults, Item, Scope } from "./results";
 
+/** The one quick launch: a window of its own, opened by the global shortcut, ⌘K, the tray and the menu. */
 export function QuickPalette({
-  embedded,
   onClose,
   onNavigate,
 }: {
-  embedded?: boolean;
   onClose: () => void;
   onNavigate: (screen: string, param?: string) => void;
 }) {
@@ -31,8 +30,8 @@ export function QuickPalette({
   useEffect(() => {
     reset();
     Service.SSHHosts("").then((result) => setHosts(result.hosts ?? []));
-    return embedded ? undefined : onQuickOpened(reset);
-  }, [embedded]);
+    return onQuickOpened(reset);
+  }, []);
 
   const groups = useMemo(
     () =>
@@ -53,10 +52,7 @@ export function QuickPalette({
     results.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   }, [active, groups]);
 
-  const close = () => {
-    onClose();
-    if (!embedded) Service.HideQuickLaunch();
-  };
+  const close = () => onClose();
   const choose = (item?: Item, startCopy = false) => {
     if (!item) return;
     if (item.kind === "tunnel") {
@@ -80,6 +76,11 @@ export function QuickPalette({
 
   const onKeyDown = (event: KeyboardEvent) => {
     const modifier = event.metaKey || event.ctrlKey;
+    // Typing goes to the search box even after a click moved focus to a scope or a result.
+    if (event.target !== input.current && event.key.length === 1 && !modifier && !event.altKey) {
+      input.current?.focus();
+      return;
+    }
     const selectedText = input.current && input.current.selectionStart !== input.current.selectionEnd;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -138,9 +139,15 @@ export function QuickPalette({
     }
   };
 
+  // On the window, not the palette: Escape and the arrows must work wherever focus is, even on nothing.
+  useEffect(() => {
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  });
+
   let flatIndex = 0;
   return (
-    <div className="quick" onKeyDown={onKeyDown}>
+    <div className="quick">
       <div className="quick-search">
         <SearchGlyph />
         <label htmlFor="quick-input" className="sr">

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ScreenHeader } from "../app/ScreenHeader";
 import type { Kind } from "../../bindings/github.com/trieu04/devt-tunnel/internal/core/secret/models";
 import { onSettingsChanged, Overview, Service } from "../api";
 import { localOnlyProps } from "../app/remote";
@@ -7,7 +8,6 @@ import { Binaries } from "./BinariesSettings";
 import { ContextsSettings } from "./ContextsSettings";
 import { McpSettings } from "./McpSettings";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { BackGlyph } from "../parts";
 import { GroupsScreen } from "./GroupsScreen";
 import { ProfilesScreen } from "./ProfilesScreen";
 
@@ -47,22 +47,32 @@ export function SettingsScreen({
   const title = page === "ssh" ? "SSH & config files" : capitalize(page);
   const organizing = page === "profiles" || page === "groups";
   const organizeItem = page === initial ? item : undefined;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      // Escape in a field clears or cancels that field, not the whole page.
+      const target = event.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement
+      )
+        return;
+      leave(onBack);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
   return (
     <main className="screen settings">
-      <header className="screen-header page-header">
-        <div className="settings-title">
-          <button className="back-button" onClick={() => leave(onBack)}>
-            <BackGlyph />
-            Back
-          </button>
-          <h1>{title}</h1>
-        </div>
+      <ScreenHeader title={title} onHome={() => leave(onBack)}>
         {page === "vault" && (
           <span className={`keychain-pill ${overview.keychainAvailable ? "" : "keychain-pill-error"}`}>
             ▣ {overview.keychainAvailable ? `Stored in ${overview.keychainName}` : "Keyring unavailable"}
           </span>
         )}
-      </header>
+      </ScreenHeader>
       <div className="settings-shell">
         <nav className="settings-nav">
           {PAGES.map(([id, label]) => (
@@ -292,7 +302,9 @@ function Vault({ overview, remote }: { overview: Overview; remote: boolean }) {
                   {revealed[item.name] ?? (item.state === "present" ? "••••••••" : capitalize(item.state))}
                 </td>
                 <td>{item.usedBy?.join(", ") || <span className="muted">Not used</span>}</td>
-                <td className="muted">{item.lastUsed || "Never"}</td>
+                <td className="muted" title={item.lastUsed ? new Date(item.lastUsed).toLocaleString() : undefined}>
+                  {item.lastUsed ? relativeTime(item.lastUsed, Date.now()) : "Never"}
+                </td>
                 <td className="vault-actions">
                   {item.state !== "present" ? (
                     <button className="danger" onClick={() => edit(item)}>
@@ -317,7 +329,7 @@ function Vault({ overview, remote }: { overview: Overview; remote: boolean }) {
                       <button onClick={() => edit(item)}>Replace</button>
                     </>
                   )}
-                  <button className="row-delete" onClick={() => setDeleting(item)}>
+                  <button className="row-delete" aria-label={`Delete ${item.name}`} onClick={() => setDeleting(item)}>
                     Delete
                   </button>
                 </td>
@@ -451,4 +463,24 @@ function kindLabel(value: Kind) {
       : value === "ngrok"
         ? "ngrok authtoken"
         : "Env variable";
+}
+
+/** "5 minutes ago", "3 days ago": the age of a moment, not its exact time. */
+export function relativeTime(value: string, now: number): string {
+  const time = new Date(value).getTime();
+  if (Number.isNaN(time)) return value;
+  const seconds = Math.round((time - now) / 1000);
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [
+    ["year", 31536000],
+    ["month", 2592000],
+    ["week", 604800],
+    ["day", 86400],
+    ["hour", 3600],
+    ["minute", 60],
+  ];
+  const format = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  for (const [unit, size] of units) {
+    if (Math.abs(seconds) >= size) return format.format(Math.round(seconds / size), unit);
+  }
+  return "just now";
 }

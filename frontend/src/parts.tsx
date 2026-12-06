@@ -5,7 +5,7 @@ import { STATE_LABELS } from "./lib/filter";
 
 export function AppLogo({ size = 28 }: { size?: number }) {
   return (
-    <svg className="app-logo" role="img" aria-label="devt-tunnel" width={size} height={size} viewBox="100 100 824 824">
+    <svg className="app-logo" role="img" aria-label="devT Tunnel" width={size} height={size} viewBox="100 100 824 824">
       <rect x="100" y="100" width="824" height="824" fill="#141416" />
       <g fill="#f7f7f4">
         <rect x="336" y="336" width="352" height="56" />

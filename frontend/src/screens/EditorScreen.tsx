@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ScreenHeader } from "../app/ScreenHeader";
 import { TunnelType } from "../../bindings/github.com/trieu04/devt-tunnel/internal/core/model/models";
 import type { Tunnel } from "../../bindings/github.com/trieu04/devt-tunnel/internal/core/model/models";
 import { Service } from "../api";
@@ -8,7 +9,8 @@ import { onToolDownloaded } from "../downloads";
 import { binariesParam, missingToolFromFinding } from "../lib/binaries";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { CloudflaredFields } from "./editor/CloudflaredFields";
-import { SecretOption, Field, Toggle } from "./editor/controls";
+import { SecretOption, Field, ShowAllErrors, Toggle } from "./editor/controls";
+import { NewGroupDialog } from "./editor/NewGroupDialog";
 import { NgrokFields } from "./editor/NgrokFields";
 import { SSHFields, SSHHost } from "./editor/SSHFields";
 
@@ -20,9 +22,19 @@ type Props = {
   profiles: Named[];
   groups: Named[];
   onDirtyChange?: (dirty: boolean) => void;
+  /** Every tunnel, so a default name never repeats one. */
+  tunnels?: Named[];
 };
 
-export function EditorScreen({ source = "", onDone, onNavigate, profiles, groups, onDirtyChange }: Props) {
+export function EditorScreen({
+  source = "",
+  onDone,
+  onNavigate,
+  profiles,
+  groups,
+  onDirtyChange,
+  tunnels = [],
+}: Props) {
   const [recheck, setRecheck] = useState(0);
   const [draft, setDraft] = useState<Tunnel | null>(null);
   const [original, setOriginal] = useState("");
@@ -41,6 +53,11 @@ export function EditorScreen({ source = "", onDone, onNavigate, profiles, groups
   const [secrets, setSecrets] = useState<SecretOption[]>([]);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
+  const [newGroupOpen, setNewGroupOpen] = useState(false);
+  // Groups made here show at once, before the overview reports them.
+  const [createdGroups, setCreatedGroups] = useState<Named[]>([]);
+  const groupOptions = [...groups, ...createdGroups.filter((made) => !groups.some((group) => group.id === made.id))];
   const request = useRef(0);
   const importRequest = useRef(0);
 
@@ -120,6 +137,7 @@ export function EditorScreen({ source = "", onDone, onNavigate, profiles, groups
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (document.querySelector('[aria-modal="true"]')) return;
       const mod = event.metaKey || event.ctrlKey;
       if (mod && event.key.toLowerCase() === "s") {
         event.preventDefault();
@@ -149,18 +167,32 @@ export function EditorScreen({ source = "", onDone, onNavigate, profiles, groups
       (finding) =>
         finding.severity === "error" && !finding.message.includes("missing") && !finding.message.includes("not found"),
     );
-  const missingRequired = requiredFieldsMissing(draft);
+  const missing = missingFields(draft);
+  const autoName = draft
+    ? uniqueName(
+        defaultName(draft),
+        tunnels.filter((tunnel) => tunnel.id !== draft.id).map((tunnel) => tunnel.name),
+      )
+    : "";
+  const startBlocked = evaluation.findings.some((finding) => finding.severity === "error");
   const save = async (start: boolean) => {
-    if (
-      !draft ||
-      missingRequired ||
-      evaluation.buildError ||
-      (start && evaluation.findings.some((finding) => finding.severity === "error"))
-    )
+    if (!draft) return;
+    if (missing.length) {
+      // Point at what is left instead of a silently disabled button.
+      setShowErrors(true);
+      window.setTimeout(() => {
+        const field = document.querySelector<HTMLElement>(
+          ".editor-form .field-invalid input, .editor-form .field-invalid select, .editor-form .field-invalid textarea",
+        );
+        field?.scrollIntoView({ block: "center" });
+        field?.focus();
+      });
       return;
+    }
+    if (evaluation.buildError || (start && startBlocked)) return;
     setError("");
     try {
-      const id = await Service.SaveTunnel(draft, start);
+      const id = await Service.SaveTunnel({ ...draft, name: draft.name.trim() || autoName }, start);
       onDone(id);
     } catch (reason) {
       setError(String(reason));
@@ -184,6 +216,17 @@ export function EditorScreen({ source = "", onDone, onNavigate, profiles, groups
       startOnLaunch: draft?.startOnLaunch,
     });
   };
+  const createGroup = async (name: string) => {
+    if (!draft) return;
+    const existing = groupOptions.find((group) => group.name.toLowerCase() === name.toLowerCase());
+    const id = existing?.id ?? (await Service.SaveGroup({ id: "", name, description: "" }, []));
+    if (!existing) setCreatedGroups((current) => [...current, { id, name }]);
+    setDraft((current) =>
+      current && !(current.groups ?? []).includes(id)
+        ? { ...current, groups: [...(current.groups ?? []), id] }
+        : current,
+    );
+  };
   const parse = async () => {
     try {
       const result = await Service.ImportCommand(paste);
@@ -198,76 +241,63 @@ export function EditorScreen({ source = "", onDone, onNavigate, profiles, groups
 
   if (!draft)
     return (
-      <main className="screen">
-        <p>Loading editor…</p>
+      <main className="screen editor">
+        <ScreenHeader title="New tunnel" onHome={() => onDone()} />
+        <p className="screen-loading">Loading editor…</p>
       </main>
     );
   return (
     <main className="screen editor">
-      <header className="screen-header page-header">
-        <div className="page-title">
-          <span className="breadcrumb">
-            <button className="breadcrumb-button" onClick={cancel}>
-              Tunnels
-            </button>{" "}
-            / {draft.name || "New tunnel"}
-          </span>
-          <h1>{draft.id ? "Edit tunnel" : "New tunnel"}</h1>
-        </div>
-        <div className="actions">
-          {dirty && <span className="unsaved-pill">Unsaved changes</span>}
-          <button onClick={cancel}>Cancel</button>
-          <button className="outline-strong" onClick={() => save(false)} disabled={missingRequired || blocking}>
-            Save
-          </button>
-          <button
-            className="primary"
-            onClick={() => save(true)}
-            disabled={missingRequired || evaluation.findings.some((finding) => finding.severity === "error")}
-          >
-            ▷ Save & start
-          </button>
-        </div>
-      </header>
+      <ScreenHeader title={draft.id ? `Edit ${draft.name || autoName}` : "New tunnel"} onHome={cancel}>
+        <SaveHint missing={missing} blocking={blocking} startBlocked={startBlocked} shown={showErrors} />
+        {dirty && <span className="unsaved-pill">Unsaved changes</span>}
+        <button onClick={cancel}>Cancel</button>
+        <button className="outline-strong" onClick={() => save(false)} disabled={blocking}>
+          Save
+        </button>
+        <button className="primary" onClick={() => save(true)} disabled={blocking || startBlocked}>
+          ▷ Save & start
+        </button>
+      </ScreenHeader>
       {error && (
         <div className="banner banner-error" role="alert">
           {error}
         </div>
       )}
-      <div className="editor-layout">
-        <div className="editor-form">
-          <section className="card source-card">
-            <div className="source-row">
-              <strong>Paste a command</strong>
-              <input
-                className="mono"
-                value={paste}
-                onChange={(event) => {
-                  setPaste(normalizeCommandDashes(event.target.value));
-                  setPasteMode(true);
-                }}
-                placeholder="ssh -N -L 8080:localhost:80 server1"
-              />
-              <button className="outline-strong" onClick={parse} disabled={!paste.trim()}>
-                Fill form
-              </button>
-            </div>
-            <p className="muted">
-              Parses ssh, ngrok and cloudflared commands into the fields below. Nothing runs until you start the tunnel.
-            </p>
-            {warnings.map((warning) => (
-              <p className="warning" key={warning}>
-                {warning}
+      <ShowAllErrors.Provider value={showErrors}>
+        <div className="editor-layout">
+          <div className="editor-form">
+            <section className="card source-card">
+              <div className="source-row">
+                <strong>Paste a command</strong>
+                <input
+                  className="mono"
+                  value={paste}
+                  onChange={(event) => {
+                    setPaste(normalizeCommandDashes(event.target.value));
+                    setPasteMode(true);
+                  }}
+                  placeholder="ssh -N -L 8080:localhost:80 server1"
+                />
+                <button className="outline-strong" onClick={parse} disabled={!paste.trim()}>
+                  Fill form
+                </button>
+              </div>
+              <p className="muted">
+                Parses ssh, ngrok and cloudflared commands into the fields below. Nothing runs until you start the
+                tunnel.
               </p>
-            ))}
-          </section>
-          <div
-            className={`editor-config ${pasteMode && paste.trim() ? "editor-config-disabled" : ""}`}
-            aria-disabled={pasteMode && !!paste.trim()}
-          >
-            <section className="card">
-              <h2>Type</h2>
-              <div className="segments type-segments">
+              {warnings.map((warning) => (
+                <p className="warning" key={warning}>
+                  {warning}
+                </p>
+              ))}
+            </section>
+            <div
+              className={`editor-config ${pasteMode && paste.trim() ? "editor-config-disabled" : ""}`}
+              aria-disabled={pasteMode && !!paste.trim()}
+            >
+              <div className="segments type-segments" role="group" aria-label="Tunnel type">
                 {TYPE_OPTIONS.map(([type, label]) => (
                   <button
                     key={type}
@@ -279,16 +309,73 @@ export function EditorScreen({ source = "", onDone, onNavigate, profiles, groups
                   </button>
                 ))}
               </div>
-            </section>
-            <section className="card grid basics-card">
+              {draft.type === "ssh" && (
+                <SSHFields
+                  draft={draft}
+                  update={update}
+                  hosts={hosts}
+                  configPath={sshConfigPath}
+                  secrets={secrets}
+                  onHostsReloaded={(items, path) => {
+                    setHosts(items);
+                    setSSHConfigPath(path);
+                  }}
+                />
+              )}
+              {draft.type === "ngrok" && <NgrokFields draft={draft} update={update} secrets={secrets} />}
+              {draft.type === "cloudflared" && <CloudflaredFields draft={draft} update={update} secrets={secrets} />}
+              {draft.type === "command" && (
+                <section className="card grid">
+                  <h2>Command</h2>
+                  <Field label="Command line" invalid={!draft.command?.line.trim()}>
+                    <textarea
+                      value={draft.command?.line ?? ""}
+                      required
+                      aria-invalid={!draft.command?.line.trim()}
+                      onChange={(event) => update({ command: { ...draft.command!, line: event.target.value } })}
+                    />
+                  </Field>
+                  <Field label="Working directory">
+                    <input
+                      value={draft.command?.dir ?? ""}
+                      onChange={(event) => update({ command: { ...draft.command!, dir: event.target.value } })}
+                    />
+                  </Field>
+                  <Field label="Ready log regex">
+                    <input
+                      value={draft.command?.readyLog ?? ""}
+                      onChange={(event) => update({ command: { ...draft.command!, readyLog: event.target.value } })}
+                    />
+                  </Field>
+                </section>
+              )}
+            </div>
+            {draft.id && (
+              <section className="danger-zone card">
+                <div>
+                  <strong>Delete tunnel</strong>
+                  <p className="muted">This removes the definition but keeps referenced secrets in the Vault.</p>
+                </div>
+                <button className="danger" onClick={() => setDeleteOpen(true)}>
+                  Delete “{draft.name}”
+                </button>
+              </section>
+            )}
+          </div>
+          <aside className="editor-aside">
+            <section className="card basics-card">
               <h2>Basics</h2>
-              <Field label="Name" invalid={!draft.name.trim()}>
+              <Field label="Name">
                 <input
                   value={draft.name}
-                  required
-                  aria-invalid={!draft.name.trim()}
+                  placeholder={autoName}
                   onChange={(event) => update({ name: event.target.value })}
                 />
+                {!draft.name.trim() && (
+                  <small>
+                    Left empty, it will be named <strong>{autoName}</strong>.
+                  </small>
+                )}
               </Field>
               <Field label="Profile">
                 <select value={draft.profile ?? ""} onChange={(event) => update({ profile: event.target.value })}>
@@ -303,29 +390,28 @@ export function EditorScreen({ source = "", onDone, onNavigate, profiles, groups
               <div className="field full">
                 <span className="field-label">Groups</span>
                 <div className="profile-options">
-                  {groups.length ? (
-                    groups.map((group) => {
-                      const pressed = (draft.groups ?? []).includes(group.id);
-                      return (
-                        <button
-                          key={group.id}
-                          aria-pressed={pressed}
-                          onClick={() =>
-                            update({
-                              groups: pressed
-                                ? (draft.groups ?? []).filter((id) => id !== group.id)
-                                : [...(draft.groups ?? []), group.id],
-                            })
-                          }
-                        >
-                          {pressed ? "✓ " : "+ "}
-                          {group.name}
-                        </button>
-                      );
-                    })
-                  ) : (
-                    <span className="muted">No groups yet</span>
-                  )}
+                  {groupOptions.map((group) => {
+                    const pressed = (draft.groups ?? []).includes(group.id);
+                    return (
+                      <button
+                        key={group.id}
+                        aria-pressed={pressed}
+                        onClick={() =>
+                          update({
+                            groups: pressed
+                              ? (draft.groups ?? []).filter((id) => id !== group.id)
+                              : [...(draft.groups ?? []), group.id],
+                          })
+                        }
+                      >
+                        {pressed ? "✓ " : "+ "}
+                        {group.name}
+                      </button>
+                    );
+                  })}
+                  <button className="add-dashed" onClick={() => setNewGroupOpen(true)}>
+                    + New group
+                  </button>
                 </div>
               </div>
               <div className="full toggle-row">
@@ -346,103 +432,51 @@ export function EditorScreen({ source = "", onDone, onNavigate, profiles, groups
                 />
               </div>
             </section>
-            {draft.type === "ssh" && (
-              <SSHFields
-                draft={draft}
-                update={update}
-                hosts={hosts}
-                configPath={sshConfigPath}
-                secrets={secrets}
-                onHostsReloaded={(items, path) => {
-                  setHosts(items);
-                  setSSHConfigPath(path);
-                }}
-              />
-            )}
-            {draft.type === "ngrok" && <NgrokFields draft={draft} update={update} secrets={secrets} />}
-            {draft.type === "cloudflared" && <CloudflaredFields draft={draft} update={update} secrets={secrets} />}
-            {draft.type === "command" && (
-              <section className="card grid">
-                <h2>Command</h2>
-                <Field label="Command line" invalid={!draft.command?.line.trim()}>
-                  <textarea
-                    value={draft.command?.line ?? ""}
-                    required
-                    aria-invalid={!draft.command?.line.trim()}
-                    onChange={(event) => update({ command: { ...draft.command!, line: event.target.value } })}
-                  />
-                </Field>
-                <Field label="Working directory">
-                  <input
-                    value={draft.command?.dir ?? ""}
-                    onChange={(event) => update({ command: { ...draft.command!, dir: event.target.value } })}
-                  />
-                </Field>
-                <Field label="Ready log regex">
-                  <input
-                    value={draft.command?.readyLog ?? ""}
-                    onChange={(event) => update({ command: { ...draft.command!, readyLog: event.target.value } })}
-                  />
-                </Field>
-              </section>
-            )}
-          </div>
-          {draft.id && (
-            <section className="danger-zone card">
-              <div>
-                <strong>Delete tunnel</strong>
-                <p className="muted">This removes the definition but keeps referenced secrets in the Vault.</p>
-              </div>
-              <button className="danger" onClick={() => setDeleteOpen(true)}>
-                Delete “{draft.name}”
-              </button>
-            </section>
-          )}
-        </div>
-        <aside className="editor-aside">
-          <section className="card">
-            <div className="section-line">
-              <h2>Command preview</h2>
-              <button
-                className="small-button"
-                onClick={() => navigator.clipboard.writeText(evaluation.preview || lastPreview)}
-              >
-                Copy
-              </button>
-            </div>
-            <pre className={`mono command command-dark ${evaluation.buildError ? "dim" : ""}`}>
-              {evaluation.preview || lastPreview || "Complete the required fields."}
-            </pre>
-            {evaluation.buildError && <p className="error-text">{evaluation.buildError}</p>}
-            <p className="muted preview-note">Updates as you edit. This is exactly what devt-tunnel runs.</p>
-          </section>
-          <section className="card">
-            <h2>Checks</h2>
-            <ul className="findings">
-              {evaluation.findings.map((finding) => (
-                <li
-                  className={
-                    finding.severity === "error" ? "error-text" : finding.severity === "ok" ? "ok-text" : "warning"
-                  }
-                  key={`${finding.field}:${finding.message}`}
+            <section className="card">
+              <div className="section-line">
+                <h2>Command preview</h2>
+                <button
+                  className="small-button"
+                  onClick={() => navigator.clipboard.writeText(evaluation.preview || lastPreview)}
                 >
-                  {finding.message}
-                  {missingToolFromFinding(finding) && (
-                    <MissingToolFix tool={missingToolFromFinding(finding)!} onNavigate={onNavigate} />
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section className="storage-note">
-            <strong>Where this is stored</strong>
-            <span>
-              Tunnel definition: <span className="mono">~/.config/devt-tunnel/tunnels.toml</span>
-            </span>
-            <span>Keys, tokens and passphrases: OS keychain, never in the file</span>
-          </section>
-        </aside>
-      </div>
+                  Copy
+                </button>
+              </div>
+              <pre className={`mono command command-dark ${evaluation.buildError ? "dim" : ""}`}>
+                {evaluation.preview || lastPreview || "Complete the required fields."}
+              </pre>
+              {evaluation.buildError && <p className="error-text">{evaluation.buildError}</p>}
+              <p className="muted preview-note">Updates as you edit. This is exactly what devt-tunnel runs.</p>
+            </section>
+            <section className="card">
+              <h2>Checks</h2>
+              <ul className="findings">
+                {evaluation.findings.map((finding) => (
+                  <li
+                    className={
+                      finding.severity === "error" ? "error-text" : finding.severity === "ok" ? "ok-text" : "warning"
+                    }
+                    key={`${finding.field}:${finding.message}`}
+                  >
+                    {finding.message}
+                    {missingToolFromFinding(finding) && (
+                      <MissingToolFix tool={missingToolFromFinding(finding)!} onNavigate={onNavigate} />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+            <section className="storage-note">
+              <strong>Where this is stored</strong>
+              <span>
+                Tunnel definition: <span className="mono">~/.config/devt-tunnel/tunnels.toml</span>
+              </span>
+              <span>Keys, tokens and passphrases: OS keychain, never in the file</span>
+            </section>
+          </aside>
+        </div>
+      </ShowAllErrors.Provider>
+      <NewGroupDialog open={newGroupOpen} onCreate={createGroup} onCancel={() => setNewGroupOpen(false)} />
       <ConfirmDialog
         open={deleteOpen}
         title={`Delete ${draft.name}?`}
@@ -477,20 +511,129 @@ const TYPE_OPTIONS: [TunnelType, string][] = [
   [TunnelType.TypeCommand, "Command"],
 ];
 
-function requiredFieldsMissing(draft: Tunnel | null): boolean {
-  if (!draft) return true;
-  if (!draft.name.trim()) return true;
-  if (draft.type === TunnelType.TypeSSH) {
-    if (!draft.ssh?.host?.trim() && !draft.ssh?.hostname?.trim()) return true;
-    return (draft.forwards ?? []).some(
-      (forward) => !forward.bind.trim() || (forward.kind !== "D" && !forward.target?.trim()),
-    );
+/** The short form of an endpoint for a name: its port, or its host when it has none. */
+export function shortEndpoint(value: string | undefined): string {
+  const text = (value ?? "").trim();
+  if (!text) return "";
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `tcp://${text}`);
+    if (url.port) return url.port;
+    if (/^\d+$/.test(text)) return text;
+    return url.hostname.replace(/^\[|\]$/g, "");
+  } catch {
+    return text.replace(/[^\w.-]+/g, " ").trim();
   }
-  if (draft.type === TunnelType.TypeNgrok) return !draft.ngrok?.proto?.trim() || !draft.ngrok?.addr?.trim();
-  if (draft.type === TunnelType.TypeCloudflared)
-    return !draft.cloudflared?.name?.trim() && !draft.cloudflared?.secret?.trim() && !draft.cloudflared?.url?.trim();
-  if (draft.type === TunnelType.TypeCommand) return !draft.command?.line?.trim();
-  return true;
+}
+
+/**
+ * The name a tunnel gets when the person leaves Name empty: the tool and what it
+ * reaches, in plain words, such as "gsk1 8080", "cloudflared 3000" or "pnpm dev".
+ */
+export function defaultName(draft: Tunnel): string {
+  const join = (...parts: (string | undefined)[]) =>
+    parts
+      .filter(Boolean)
+      .join(" ")
+      .replace(/[^\w.@ -]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 40)
+      .trim();
+  if (draft.type === TunnelType.TypeSSH) {
+    const host = draft.ssh?.host?.trim() || draft.ssh?.hostname?.trim();
+    const port = splitPort(draft.forwards?.[0]?.bind);
+    return host ? join(host, port) : "SSH tunnel";
+  }
+  if (draft.type === TunnelType.TypeNgrok) {
+    const target = draft.ngrok?.domain?.trim() || shortEndpoint(draft.ngrok?.addr);
+    return join("ngrok", target);
+  }
+  if (draft.type === TunnelType.TypeCloudflared) {
+    const target =
+      draft.cloudflared?.name?.trim() || draft.cloudflared?.hostname?.trim() || shortEndpoint(draft.cloudflared?.url);
+    return join("cloudflared", target);
+  }
+  // The program and its first arguments, without directories: "pnpm dev", "uv run server.py".
+  const words = (draft.command?.line ?? "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 3)
+    .map(
+      (word) =>
+        word
+          .replace(/^['"]|['"]$/g, "")
+          .split("/")
+          .pop() ?? word,
+    );
+  return join(...words) || "Command";
+}
+
+function splitPort(bind: string | undefined): string {
+  const port = (bind ?? "").split(":").pop()?.trim() ?? "";
+  return /^\d+$/.test(port) ? port : "";
+}
+
+/** base, or base 2, base 3… when another tunnel already has that name (ignoring case). */
+export function uniqueName(base: string, taken: string[]): string {
+  const used = new Set(taken.map((name) => name.trim().toLowerCase()));
+  if (!used.has(base.toLowerCase())) return base;
+  for (let n = 2; ; n++) {
+    const candidate = `${base} ${n}`;
+    if (!used.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
+/** Labels of the required fields that are still empty, in form order. */
+export function missingFields(draft: Tunnel | null): string[] {
+  if (!draft) return ["Tunnel"];
+  const missing: string[] = [];
+  if (draft.type === TunnelType.TypeSSH) {
+    if (!draft.ssh?.host?.trim() && !draft.ssh?.hostname?.trim()) missing.push("SSH host");
+    if (
+      (draft.forwards ?? []).some(
+        (forward) => !forward.bind.trim() || (forward.kind !== "D" && !forward.target?.trim()),
+      )
+    )
+      missing.push("Forward ports");
+  }
+  if (draft.type === TunnelType.TypeNgrok) {
+    if (!draft.ngrok?.proto?.trim()) missing.push("Protocol");
+    if (!draft.ngrok?.addr?.trim()) missing.push("Local service URL");
+  }
+  if (
+    draft.type === TunnelType.TypeCloudflared &&
+    !draft.cloudflared?.name?.trim() &&
+    !draft.cloudflared?.secret?.trim() &&
+    !draft.cloudflared?.url?.trim()
+  )
+    missing.push("Local service");
+  if (draft.type === TunnelType.TypeCommand && !draft.command?.line?.trim()) missing.push("Command line");
+  return missing;
+}
+
+/** Says why saving cannot happen yet, next to the buttons it concerns. */
+function SaveHint({
+  missing,
+  blocking,
+  startBlocked,
+  shown,
+}: {
+  missing: string[];
+  blocking: boolean;
+  startBlocked: boolean;
+  shown: boolean;
+}) {
+  let text = "";
+  if (missing.length) text = `${shown ? "Fill in" : "Required"}: ${missing.join(", ")}`;
+  else if (blocking) text = "Fix the errors under Checks to save";
+  else if (startBlocked) text = "Fix the errors under Checks to start";
+  if (!text) return null;
+  return (
+    <span className={`save-hint ${shown && missing.length ? "save-hint-error" : ""}`} role="status">
+      {text}
+    </span>
+  );
 }
 
 function stable(value: unknown): string {

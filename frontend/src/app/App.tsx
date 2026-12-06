@@ -4,14 +4,15 @@ import { parseSettingsParam } from "../lib/binaries";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { ApprovalDialog, useApprovals } from "../ApprovalDialog";
 import { PromptDialog } from "../PromptDialog";
-import { QuickPalette } from "../quick/QuickPalette";
 import { EditorScreen } from "../screens/EditorScreen";
 import { SettingsScreen } from "../screens/SettingsScreen";
 import { TunnelsScreen } from "../screens/TunnelsScreen";
+import type { ListPage } from "../lib/filter";
 import { useOverview } from "../useOverview";
 import { useContexts } from "../useContexts";
 import { AppHeader } from "./AppHeader";
 import { ConnectionBanner } from "./ConnectionBanner";
+import { StatusBar } from "./StatusBar";
 import { quitDescription } from "./remote";
 import { shortcutAction } from "./shortcuts";
 
@@ -23,8 +24,7 @@ export function App() {
   const approvalQueue = useApprovals();
   const [nav, navigate] = useReducer((_state: Navigation, next: Navigation) => next, { screen: "tunnels" });
   const [selected, setSelected] = useState<string | null>(null);
-  const [group, setGroup] = useState<string | null>(null);
-  const [quick, setQuick] = useState(false);
+  const [listPage, setListPage] = useState<ListPage>("all");
   const [query, setQuery] = useState("");
   const [update, setUpdate] = useState<{ available: boolean; latest: string; url: string } | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
@@ -65,19 +65,19 @@ export function App() {
         event.target instanceof HTMLTextAreaElement ||
         event.target instanceof HTMLSelectElement;
       if (input && (action === "up" || action === "down")) return;
-      if (quick) return;
       event.preventDefault();
       if (action === "new") open("editor");
       if (action === "edit" && selected) open("editor", `edit:${selected}`);
       if (action === "paste") open("editor", "paste");
-      if (action === "quick") setQuick(true);
+      if (action === "quick") Service.ShowQuickLaunch();
+      if (action === "filter") document.getElementById("search")?.focus();
       if (action === "settings") open("settings");
       if (action === "toggle" && selected) Service.Toggle(selected).finally(refresh);
       if (action === "quit") requestQuit();
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [overview, selected, refresh, quick]);
+  }, [overview, selected, refresh, nav.screen]);
 
   if (!overview || !contexts) return <div className="loading">Loading devt-tunnel…</div>;
   const blocked = ["connecting", "prompting", "reconnecting"].includes(contexts.state as string);
@@ -85,21 +85,23 @@ export function App() {
     <div className={`app ${contexts.active !== "local" ? "remote" : ""} ${blocked ? "connection-blocked" : ""}`}>
       {update?.available && !updateDismissed && (
         <div className="update-banner">
-          <a href={update.url}>devt-tunnel {update.latest} is available</a>
+          <a href={update.url}>devT Tunnel {update.latest} is available</a>
           <button aria-label="Dismiss update notice" onClick={() => setUpdateDismissed(true)}>
             ×
           </button>
         </div>
       )}
-      <AppHeader
-        contexts={contexts}
-        overview={overview}
-        dirty={editorDirty}
-        tunnelsScreen={nav.screen === "tunnels"}
-        query={query}
-        onQuery={setQuery}
-        onNavigate={open}
-      />
+      {nav.screen === "tunnels" && (
+        <AppHeader
+          query={query}
+          onQuery={setQuery}
+          onHome={() => {
+            setListPage("all");
+            setQuery("");
+          }}
+          onNew={() => open("editor")}
+        />
+      )}
       <ConnectionBanner view={contexts} onEdit={() => open("settings", `contexts:${contexts.active}`)} />
       {approvalQueue.error && (
         <div className="banner banner-error" role="alert">
@@ -113,8 +115,8 @@ export function App() {
           onSelect={setSelected}
           onNavigate={open}
           refresh={refresh}
-          group={group}
-          onGroup={setGroup}
+          page={listPage}
+          onPage={setListPage}
           query={query}
           remote={remote}
           activeContext={contexts.active}
@@ -125,6 +127,7 @@ export function App() {
           source={nav.param}
           profiles={overview.profiles ?? []}
           groups={overview.groups ?? []}
+          tunnels={(overview.tunnels ?? []).map((view) => ({ id: view.tunnel.id, name: view.tunnel.name }))}
           onNavigate={open}
           onDirtyChange={setEditorDirty}
           onDone={(id) => {
@@ -145,16 +148,12 @@ export function App() {
           remote={remote}
         />
       )}
-      {quick && (
-        <div
-          className="overlay"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setQuick(false);
-          }}
-        >
-          <QuickPalette embedded onClose={() => setQuick(false)} onNavigate={open} />
-        </div>
-      )}
+      <StatusBar
+        contexts={contexts}
+        overview={overview}
+        dirty={nav.screen === "editor" && editorDirty}
+        onManageContexts={() => open("settings", "contexts")}
+      />
       {!approvalQueue.approvals.length && (
         <PromptDialog
           prompts={overview.prompts ?? []}

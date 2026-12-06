@@ -18,7 +18,7 @@ describe("command summary", () => {
       "ngrok http 127.0.0.1:3000",
     );
     expect(commandSummary(tunnel({ type: "cloudflared", cloudflared: { name: "prod" } }))).toBe("cloudflared prod");
-    expect(commandSummary(tunnel({ type: "command", command: { line: "npm run dev" } }))).toBe("command npm run dev");
+    expect(commandSummary(tunnel({ type: "command", command: { line: "npm run dev" } }))).toBe("> npm run dev");
   });
 });
 

@@ -10,6 +10,11 @@ describe("shortcutAction", () => {
       "quick",
     );
   });
+  it("maps the list filter", () => {
+    expect(shortcutAction({ key: "f", metaKey: true, ctrlKey: false, shiftKey: false, target: null }, true)).toBe(
+      "filter",
+    );
+  });
   it("maps paste and toggle", () => {
     expect(shortcutAction({ key: "v", metaKey: true, ctrlKey: false, shiftKey: true, target: null }, true)).toBe(
       "paste",

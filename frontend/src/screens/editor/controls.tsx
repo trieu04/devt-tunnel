@@ -1,11 +1,21 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 
 export type SecretOption = { name: string; kind: string; state: string };
 
+/** True once the person tried to save: every invalid field shows, touched or not. */
+export const ShowAllErrors = createContext(false);
+
+/** An empty required field is marked only after the person left it or tried to save, not on a fresh form. */
 export function Field({ label, children, invalid = false }: { label: string; children: ReactNode; invalid?: boolean }) {
+  const showAll = useContext(ShowAllErrors);
+  const [touched, setTouched] = useState(false);
+  const shown = invalid && (touched || showAll);
   return (
-    <label className={`field${invalid ? " field-invalid" : ""}`}>
-      <span className="field-label">{label}</span>
+    <label className={`field${shown ? " field-invalid" : ""}`} onBlur={() => setTouched(true)}>
+      <span className="field-label">
+        {label}
+        {shown && <span className="field-required"> · required</span>}
+      </span>
       {children}
     </label>
   );

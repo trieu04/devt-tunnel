@@ -17,7 +17,7 @@ var trayTemplateIcon []byte
 var trayLightIcon []byte
 
 const (
-	mainTitle   = "devt-tunnel"
+	mainTitle   = "devT Tunnel"
 	quickWidth  = 640
 	quickHeight = 420
 	trayWidth   = 360
@@ -48,6 +48,12 @@ func Attach(app *application.App, svc *Service) {
 	svc.host = d
 	svc.mu.Unlock()
 	app.Event.OnApplicationEvent(events.Common.SystemDidWake, func(*application.ApplicationEvent) { svc.wake() })
+	// A dock click with nothing on screen makes Wails show every hidden window,
+	// the tray popup and quick launch included. Only the main window belongs there.
+	app.Event.RegisterApplicationEventHook(events.Mac.ApplicationShouldHandleReopen, func(e *application.ApplicationEvent) {
+		e.Cancel()
+		d.showMain()
+	})
 
 	// Registered after startup so that a conflict comes back here rather than to the global error handler.
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
@@ -93,6 +99,10 @@ func (d *desktop) createWindows() {
 		DisableResize:    true,
 		URL:              "/?view=quick",
 		BackgroundColour: application.NewRGB(255, 255, 255),
+		// Square like the rest of the app and the tray popup.
+		Mac: application.MacWindow{
+			CornerType: application.MacWindowCornerTypeSquare,
+		},
 	})
 	d.quick.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		e.Cancel()

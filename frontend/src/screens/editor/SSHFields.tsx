@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ForwardKind } from "../../../bindings/github.com/trieu04/devt-tunnel/internal/core/model/models";
 import type { Tunnel } from "../../../bindings/github.com/trieu04/devt-tunnel/internal/core/model/models";
 import { Service } from "../../api";
-import { TrashGlyph } from "../../parts";
+import { ChevronGlyph, CopyGlyph, TrashGlyph } from "../../parts";
 import { Field, SecretOption, SecretSelect } from "./controls";
+import { joinEndpoint, joinJumps, parseHostPort, splitEndpoint, splitJumps } from "./endpoints";
 
 export type SSHHost = { alias: string; source: string };
 export type ResolvedHost = {
@@ -109,12 +110,13 @@ export function SSHFields({
     }
   };
   const addForward = (kind: ForwardKind) => {
+    // Hosts have safe defaults; ports are left for the person to choose.
     const forward =
       kind === ForwardKind.ForwardDynamic
-        ? { kind, bind: "127.0.0.1:1080" }
+        ? { kind, bind: "127.0.0.1:" }
         : kind === ForwardKind.ForwardRemote
-          ? { kind, bind: "0.0.0.0:9000", target: "localhost:3000" }
-          : { kind, bind: "127.0.0.1:5432", target: "localhost:5432" };
+          ? { kind, bind: "", target: "localhost:" }
+          : { kind, bind: "127.0.0.1:", target: "localhost:" };
     update({ forwards: [...(draft.forwards ?? []), forward] });
   };
   const updateForward = (index: number, patch: Record<string, unknown>) => {
@@ -275,6 +277,21 @@ export function SSHFields({
         </div>
       )}
       <div className="form-divider" />
+      <JumpHosts
+        value={options.ProxyJump}
+        configJump={
+          connection === "config" && resolved?.ProxyJump && resolved.ProxyJump !== "none" ? resolved.ProxyJump : ""
+        }
+        target={connection === "config" ? ssh.host || "" : ssh.hostname || ""}
+        hosts={hosts}
+        onChange={(value) => {
+          const next = { ...options };
+          if (value) next.ProxyJump = value;
+          else delete next.ProxyJump;
+          change({ options: next });
+        }}
+      />
+      <div className="form-divider" />
       <div className="section-line">
         <div>
           <h2>Port forwards</h2>
@@ -298,6 +315,11 @@ export function SSHFields({
             key={index}
             forward={forward}
             onChange={(patch) => updateForward(index, patch)}
+            onDuplicate={() => {
+              const next = [...(draft.forwards ?? [])];
+              next.splice(index + 1, 0, { ...forward });
+              update({ forwards: next });
+            }}
             onDelete={() => update({ forwards: (draft.forwards ?? []).filter((_, n) => n !== index) })}
           />
         ))}
@@ -358,17 +380,41 @@ export function SSHFields({
 function ForwardEditor({
   forward,
   onChange,
+  onDuplicate,
   onDelete,
 }: {
   forward: NonNullable<Tunnel["forwards"]>[number];
   onChange: (patch: Record<string, unknown>) => void;
+  onDuplicate: () => void;
   onDelete: () => void;
 }) {
   const [showInfo, setShowInfo] = useState(false);
   const [bindHost, bindPort] = splitEndpoint(forward.bind);
   const [targetHost, targetPort] = splitEndpoint(forward.target ?? "");
+  const bindPortInput = useRef<HTMLInputElement>(null);
+  const targetPortInput = useRef<HTMLInputElement>(null);
   const dynamic = forward.kind === "D";
   const remote = forward.kind === "R";
+  /** A host field that receives "host:port" splits it, and ":" moves on to the port. */
+  const hostChange = (value: string, port: string, side: "bind" | "target") => {
+    const parsed = parseHostPort(value);
+    if (parsed) {
+      onChange({ [side]: joinEndpoint(parsed.host, parsed.port || port) });
+      const next = side === "bind" ? bindPortInput.current : targetPortInput.current;
+      window.setTimeout(() => {
+        next?.focus();
+        next?.select();
+      });
+      return;
+    }
+    onChange({ [side]: joinEndpoint(value, port) });
+  };
+  /** A port field that receives "host:port" fills both. */
+  const portChange = (value: string, host: string, side: "bind" | "target") => {
+    const parsed = parseHostPort(value);
+    if (parsed) onChange({ [side]: joinEndpoint(parsed.host || host, parsed.port) });
+    else onChange({ [side]: joinEndpoint(host, value.replace(/\D/g, "").slice(0, 5)) });
+  };
   return (
     <div className="forward-edit">
       <button
@@ -384,35 +430,40 @@ function ForwardEditor({
         <select
           className="forward-kind"
           aria-label="Forward type"
+          title={FORWARD_KINDS[forward.kind] ?? ""}
           value={forward.kind}
           onChange={(event) =>
             onChange({
               kind: event.target.value as ForwardKind,
-              target: event.target.value === "D" ? "" : forward.target || "localhost:3000",
+              target: event.target.value === "D" ? "" : forward.target || "localhost:",
             })
           }
         >
-          <option value="L">-L Local</option>
-          <option value="R">-R Remote</option>
-          <option value="D">-D SOCKS</option>
+          {Object.entries(FORWARD_KINDS).map(([kind, label]) => (
+            <option key={kind} value={kind} title={label}>
+              -{kind}
+            </option>
+          ))}
         </select>
       </Field>
       <div className="endpoint-fields">
         <Field label="Bind host">
           <input
             value={bindHost}
-            onChange={(event) => onChange({ bind: joinEndpoint(event.target.value, bindPort) })}
-            placeholder="127.0.0.1"
+            onChange={(event) => hostChange(event.target.value, bindPort, "bind")}
+            placeholder={remote ? "localhost" : "127.0.0.1"}
           />
         </Field>
         <Field label="Bind port" invalid={!bindPort.trim()}>
           <input
+            ref={bindPortInput}
+            className="port-input"
             inputMode="numeric"
             value={bindPort}
             required
             aria-invalid={!bindPort.trim()}
-            onChange={(event) => onChange({ bind: joinEndpoint(bindHost, event.target.value) })}
-            placeholder={dynamic ? "1080" : "5432"}
+            onChange={(event) => portChange(event.target.value, bindHost, "bind")}
+            placeholder={dynamic ? "1080" : "port"}
           />
         </Field>
         {!dynamic && (
@@ -421,18 +472,20 @@ function ForwardEditor({
             <Field label="Target host">
               <input
                 value={targetHost}
-                onChange={(event) => onChange({ target: joinEndpoint(event.target.value, targetPort) })}
+                onChange={(event) => hostChange(event.target.value, targetPort, "target")}
                 placeholder="localhost"
               />
             </Field>
             <Field label="Target port" invalid={!targetPort.trim()}>
               <input
+                ref={targetPortInput}
+                className="port-input"
                 inputMode="numeric"
                 value={targetPort}
                 required
                 aria-invalid={!targetPort.trim()}
-                onChange={(event) => onChange({ target: joinEndpoint(targetHost, event.target.value) })}
-                placeholder="5432"
+                onChange={(event) => portChange(event.target.value, targetHost, "target")}
+                placeholder="port"
               />
             </Field>
           </>
@@ -452,23 +505,162 @@ function ForwardEditor({
           </div>
         )}
       </div>
-      <button type="button" className="icon-button danger-ghost" aria-label="Delete forward" onClick={onDelete}>
-        <TrashGlyph />
-      </button>
+      <div className="forward-edit-actions">
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Duplicate forward below"
+          title="Duplicate below"
+          onClick={onDuplicate}
+        >
+          <CopyGlyph />
+        </button>
+        <button
+          type="button"
+          className="icon-button danger-ghost"
+          aria-label="Delete forward"
+          title="Delete"
+          onClick={onDelete}
+        >
+          <TrashGlyph />
+        </button>
+      </div>
     </div>
   );
 }
 
-function splitEndpoint(value: string): [string, string] {
-  const bracketed = value.match(/^(\[[^\]]+\]):(.+)$/);
-  if (bracketed) return [bracketed[1], bracketed[2]];
-  const separator = value.lastIndexOf(":");
-  if (separator < 0) return ["", value];
-  return [value.slice(0, separator), value.slice(separator + 1)];
-}
+const FORWARD_KINDS: Record<string, string> = {
+  L: "Local: listens here, reaches the target through the SSH host",
+  R: "Remote: the SSH host listens, traffic reaches the target from here",
+  D: "Dynamic: a SOCKS5 proxy through the SSH host",
+};
 
-function joinEndpoint(host: string, port: string): string {
-  return host ? `${host}:${port}` : port;
+/**
+ * The hosts ssh passes through before the SSH host (ProxyJump), in order.
+ * Empty means ssh decides, which includes any ProxyJump in the SSH config.
+ */
+function JumpHosts({
+  value,
+  configJump,
+  target,
+  hosts,
+  onChange,
+}: {
+  value: string | undefined;
+  configJump: string;
+  target: string;
+  hosts: SSHHost[];
+  onChange: (value: string) => void;
+}) {
+  const direct = value?.trim().toLowerCase() === "none";
+  const [hops, setHops] = useState<string[]>(() => splitJumps(value));
+  // A pasted command can set ProxyJump too: follow it unless it is what is shown already.
+  useEffect(() => {
+    if (joinJumps(hops) !== joinJumps(splitJumps(value))) setHops(splitJumps(value));
+  }, [value]);
+  const set = (next: string[]) => {
+    setHops(next);
+    onChange(joinJumps(next));
+  };
+  const listID = useId();
+  const bodyID = useId();
+  const [open, setOpen] = useState(false);
+  const summary = hops.filter((hop) => hop.trim()).length
+    ? `Through ${hops.filter((hop) => hop.trim()).join(" → ")}`
+    : direct
+      ? "Direct, ignoring the SSH config"
+      : configJump
+        ? `Through ${configJump}, from SSH config`
+        : "Direct";
+  return (
+    <div className="jump-hosts">
+      <button
+        type="button"
+        className="collapse-head"
+        aria-expanded={open}
+        aria-controls={bodyID}
+        onClick={() => setOpen(!open)}
+      >
+        <span>
+          <strong className="collapse-title">Jump hosts</strong>
+          <small className="muted">{summary}</small>
+        </span>
+        <ChevronGlyph expanded={open} />
+      </button>
+      {open && (
+        <div className="jump-body" id={bodyID}>
+          <p className="muted">
+            Reach the SSH host through bastions, in order. Each hop is an alias or user@host:port.
+          </p>
+          <ol className="jump-path" aria-label="Connection path">
+            <li className="jump-end">This computer</li>
+            {hops.map((hop, index) => (
+              <li className="jump-hop" key={index}>
+                <span className="jump-arrow" aria-hidden="true">
+                  →
+                </span>
+                <input
+                  className="mono"
+                  list={listID}
+                  value={hop}
+                  aria-label={`Jump host ${index + 1}`}
+                  placeholder="bastion or user@host:2222"
+                  autoFocus={!hop}
+                  onChange={(event) => set(hops.map((item, n) => (n === index ? event.target.value : item)))}
+                />
+                <button
+                  type="button"
+                  className="icon-button danger-ghost"
+                  aria-label={`Remove jump host ${index + 1}`}
+                  onClick={() => set(hops.filter((_, n) => n !== index))}
+                >
+                  <TrashGlyph />
+                </button>
+              </li>
+            ))}
+            {!hops.length && configJump && !direct && (
+              <li className="jump-hop jump-hop-config">
+                <span className="jump-arrow" aria-hidden="true">
+                  →
+                </span>
+                <span className="mono">{configJump}</span>
+                <small className="muted">from SSH config</small>
+              </li>
+            )}
+            <li className="jump-end">
+              <span className="jump-arrow" aria-hidden="true">
+                →
+              </span>
+              {target || "SSH host"}
+            </li>
+          </ol>
+          <datalist id={listID}>
+            {hosts.map((host) => (
+              <option key={`${host.source}:${host.alias}`} value={host.alias} />
+            ))}
+          </datalist>
+          <div className="jump-actions">
+            <button type="button" className="add-dashed" disabled={direct} onClick={() => set([...hops, ""])}>
+              + Add jump host
+            </button>
+            {configJump && !hops.length && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={direct}
+                  onChange={(event) => onChange(event.target.checked ? "none" : "")}
+                />
+                Connect directly, ignoring the config's ProxyJump
+              </label>
+            )}
+            {configJump && hops.length > 0 && (
+              <small className="muted">Replaces ProxyJump {configJump} from SSH config.</small>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function customIdentityFiles(files: string[] | null | undefined): string[] {

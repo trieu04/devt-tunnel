@@ -1,7 +1,5 @@
-import type { ContextsView } from "../../bindings/github.com/trieu04/devt-tunnel/internal/host/models";
 import type { Overview } from "../api";
 import { AppLogo, PlusGlyph, SearchGlyph } from "../parts";
-import { ContextSwitcher } from "./ContextSwitcher";
 
 export function pendingContextNames(overview: Overview): string[] {
   return (overview.prompts ?? []).map((prompt) => {
@@ -12,57 +10,48 @@ export function pendingContextNames(overview: Overview): string[] {
   });
 }
 
+/** The tunnel list's header; other screens use ScreenHeader. */
 export function AppHeader({
-  contexts,
-  overview,
-  dirty,
-  tunnelsScreen,
   query,
   onQuery,
-  onNavigate,
+  onHome,
+  onNew,
 }: {
-  contexts: ContextsView;
-  overview: Overview;
-  dirty: boolean;
-  tunnelsScreen: boolean;
   query: string;
   onQuery: (query: string) => void;
-  onNavigate: (screen: string, param?: string) => void;
+  onHome: () => void;
+  onNew: () => void;
 }) {
   return (
     <header className="topbar">
-      <div className="brand">
+      <button type="button" className="logo-button" aria-label="Home" title="Home" onClick={onHome}>
         <AppLogo />
+      </button>
+      <div className="search">
+        <SearchGlyph />
+        <label className="sr" htmlFor="search">
+          Filter tunnels
+        </label>
+        <input
+          id="search"
+          type="search"
+          value={query}
+          onChange={(event) => onQuery(event.target.value)}
+          placeholder="Filter by name, host or port"
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && query) {
+              event.stopPropagation();
+              onQuery("");
+            }
+          }}
+        />
+        <kbd>{navigator.platform.startsWith("Mac") ? "⌘F" : "Ctrl+F"}</kbd>
       </div>
-      <ContextSwitcher
-        view={contexts}
-        pending={pendingContextNames(overview)}
-        dirty={dirty}
-        onManage={() => onNavigate("settings", "contexts")}
-      />
-      {tunnelsScreen && (
-        <div className="search">
-          <SearchGlyph />
-          <label className="sr" htmlFor="search">
-            Search tunnels
-          </label>
-          <input
-            id="search"
-            type="search"
-            value={query}
-            onChange={(event) => onQuery(event.target.value)}
-            placeholder="Search name, host or port"
-          />
-          <kbd>⌘K</kbd>
-        </div>
-      )}
       <div className="topbar-spacer" />
-      {tunnelsScreen && (
-        <button className="primary new-tunnel" onClick={() => onNavigate("editor")}>
-          <PlusGlyph />
-          New tunnel
-        </button>
-      )}
+      <button className="primary new-tunnel" onClick={onNew}>
+        <PlusGlyph />
+        New tunnel
+      </button>
     </header>
   );
 }

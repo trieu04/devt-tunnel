@@ -31,6 +31,12 @@ export function Binaries({ overview, focus, remote }: { overview: Overview; focu
   return (
     <div>
       <h1 className="tool-heading">Binaries</h1>
+      {!loaded && (
+        <p className="loading-line muted" role="status">
+          <span className="spinner" aria-hidden="true" />
+          Looking for ssh, ngrok and cloudflared…
+        </p>
+      )}
       {loaded &&
         TOOLS.map((name) => (
           <ToolCard

@@ -1,12 +1,12 @@
 # Remote: managing a server from the desktop app
 
-Status: implemented except native acceptance, which remains in [Later: headless servers](../roadmap.md#later-headless-servers). Builds on [control-plane.md](control-plane.md) and [cli.md](cli.md).
+Status: implemented except native acceptance against a real Linux server. Builds on [control-plane.md](control-plane.md) and [cli.md](cli.md).
 
 ## Goal
 
 Before remote contexts, a tunnel that had to run on a server (a jump box, a CI runner, a home server) was started from a bare `ssh` session with a stray `ssh -L` or `cloudflared`, and nothing tracked it. The daemon still listens only on its same-user socket; remote contexts now bridge the existing API to that socket through SSH stdio.
 
-The core of this feature is the **desktop app**: from a laptop, a person picks a server in the header and works with its tunnels on the same screens they use locally. They can add, start, stop, read logs, answer prompts, and manage profiles, groups and secrets. The CLI gets the same reach through `--context`, built on the same transport, for scripts and terminals.
+The core of this feature is the **desktop app**: from a laptop, a person picks a server in the bottom bar and works with its tunnels on the same screens they use locally. They can add, start, stop, read logs, answer prompts, and manage profiles, groups and secrets. The CLI gets the same reach through `--context`, built on the same transport, for scripts and terminals.
 
 Requirements:
 
@@ -18,8 +18,8 @@ Non-goals: MCP on a remote context; a multi-user or team server; syncing `tunnel
 
 ## How a person uses it
 
-1. **Add a server.** In the header dropdown, choose **Manage contexts…**, then **Add context**. Pick an alias from `~/.ssh/config` or type a destination, give it a name, and choose **Test connection**. Any SSH question (an unknown host key, a password, an OTP) appears in the app's usual prompt dialog, labelled with the destination. The test shows the server's `devt-tunnel` version, or a clear reason it failed.
-2. **Switch to it.** Choose `prod` in the header dropdown. The Tunnels, Organize, Profiles, Groups and Vault screens now show the server's daemon. The header gets an accent border and the window title becomes `devt-tunnel — prod`.
+1. **Add a server.** In the context dropdown on the bottom bar, choose **Manage contexts…**, then **Add context**. Pick an alias from `~/.ssh/config` or type a destination, give it a name, and choose **Test connection**. Any SSH question (an unknown host key, a password, an OTP) appears in the app's usual prompt dialog, labelled with the destination. The test shows the server's `devt-tunnel` version, or a clear reason it failed.
+2. **Switch to it.** Choose `prod` in the bottom-bar dropdown. The Tunnels, Organize, Profiles, Groups and Vault screens now show the server's daemon. The header and bottom bar get an accent border and the window title becomes `devt-tunnel — prod`.
 3. **Work as usual.** Starting, stopping, editing, logs, history and orphans behave as they do on Local. A tunnel the server's `ssh` needs an answer for raises the same dialog. Its port listens on the server.
 4. **Reach a server endpoint from the laptop.** On a `local` endpoint, **Forward to Local** creates an ordinary local forward through the context's SSH destination. That forward is a tunnel on Local, so **Open** works on it.
 5. **Go back.** Choose `Local`, or a recent context, in the dropdown. Tunnels started on the server keep running there. Closing the app does not stop them.
@@ -30,7 +30,7 @@ Non-goals: MCP on a remote context; a multi-user or team server; syncing `tunnel
  laptop                                                       server (SSH login user)
 
  Desktop app ── internal/host ──┬── client: local ctl.sock
-   header [ prod ▾ ]            │
+   bottom bar [ prod ▾ ]        │
                                 └── client: ssh -T prod-box devt-tunnel daemon dial-stdio
                                       │  SSH_ASKPASS → host's askpass broker → prompt dialog
  devt-tunnel -c prod ls ────────────┤  (CLI: same transport, prompts on the TTY)
@@ -81,7 +81,7 @@ Both values are passed as separate argv elements after `--`, never through a loc
 
 ### Context switcher
 
-A dropdown in the header, left of search, shows the active context: `Local`, or the context's name with its destination underneath. The list has four parts, in order:
+A dropdown at the left of the bottom bar, on every screen, opens upward and shows the active context: `Local`, or the context's name with its destination underneath. The list has four parts, in order:
 
 1. `Local`.
 2. Up to three **Recent** contexts.
@@ -97,7 +97,7 @@ The recent list is an app preference kept in the app's local state, never in `co
   - Prompts from a remote daemon raise dialogs only while that context is active. The dropdown shows a badge on a context with pending prompts.
 - **At launch** the app always opens on `Local`, as the CLI does without `--context`. The recent list makes the way back one click, but the app never starts by acting on a server. `StartOnLaunch` runs only on the local daemon.
 - **Switching** closes the previous remote connection, which ends its SSH process. The app then resyncs from `config.overview`, as after a reconnect. If the editor has unsaved changes, the app asks first, because the draft belongs to the other daemon.
-- **Visibility:** while a remote context is active, the header has an accent border and the window title is `devt-tunnel — prod`, so a glance or a screenshot shows the machine.
+- **Visibility:** while a remote context is active, the header and bottom bar have an accent border and the window title is `devt-tunnel — prod`, so a glance or a screenshot shows the machine.
 
 ### Settings → Contexts
 
@@ -263,7 +263,7 @@ These commands reject `--context` with exit 2: `config edit` (it would open a lo
 | A spoofed host-key or password prompt in the app | Control prompts come only from the host's own broker with a per-spawn token, and the dialog names the context and destination | A person can still accept a fingerprint without checking it |
 | A compromised server attacks the laptop client | Each line is size-bounded. The app renders remote strings only as text; the CLI strips terminal control sequences from every remote string it prints. Remote data never selects a local file, binary or command. Forward to Local takes only a port from the remote tunnel; the destination comes from `contexts.toml` | A malicious server can still lie about its own tunnels |
 | A secret meant for one machine lands on another | Secret prompts name the context; Reveal only ever reads the laptop | A person can still confirm without reading |
-| Acting on the wrong machine | The app starts on `Local`, marks a remote context in the header and title, and names the context in destructive confirmations. The CLI needs `--context` on every remote command | A person can still pick the wrong item in the dropdown |
+| Acting on the wrong machine | The app starts on `Local`, marks a remote context in the header, bottom bar and title, and names the context in destructive confirmations. The CLI needs `--context` on every remote command | A person can still pick the wrong item in the dropdown |
 
 The note in [control-plane.md](control-plane.md#threat-model) still holds: policy protects the MCP route, not against a shell.
 
@@ -271,19 +271,19 @@ The note in [control-plane.md](control-plane.md#threat-model) still holds: polic
 
 The app is the main consumer, so it comes before the CLI surface. The CLI's `context create` is still needed early, for tests and for headless setup.
 
-1. **Groundwork from the roadmap:** the headless Linux exit test; `devt-tunnel-askpass` in the standalone archives; `daemon install` for login start. A remote context is not useful until the server side runs without a desktop.
+1. **Groundwork:** the headless Linux exit test; `devt-tunnel-askpass` in the standalone archives; `daemon install` for login start. A remote context is not useful until the server side runs without a desktop.
 2. **Transport:** `client.Target`, the SSH dialer with askpass environment and keepalives, and `daemon dial-stdio` with the MCP refusal. Unit tests over `net.Pipe`. An `internal/e2e` test uses the fake `ssh` on `PATH` and two daemons on separate `DTT_SOCKET`s, and asserts that a tunnel started through `prod` appears only in `prod`'s list.
 3. **App:**
    - `contexts.toml` store.
    - Per-context clients, routing and the askpass broker in `internal/host`.
-   - Header dropdown with recent contexts, and Settings → Contexts with Test connection.
+   - Bottom-bar dropdown with recent contexts, and Settings → Contexts with Test connection.
    - The disabled-control table, Forward to Local, connection states and reconnect, and the ⌘Q wording.
    - Server-mode browser tests for switching, disabled controls and connection states. Native-window checks for the prompt dialog, the title and ⌘Q.
 4. **CLI:**
    - `--context`/`-c` and the `context` commands.
    - The `context` field in JSON, local-only refusals, control-sequence stripping and `client.origin`.
    - Regenerate the CLI reference and add a `docs/cli/contexts.md` guide.
-5. **Acceptance:** native checks against a real Linux server remain open in the [roadmap](../roadmap.md#later-headless-servers).
+5. **Acceptance:** native checks against a real Linux server remain open.
 
 ## Decisions
 
