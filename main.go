@@ -13,7 +13,7 @@ import (
 	"github.com/trieu04/devt-tunnel/internal/platform"
 )
 
-var version = "1.3.0"
+var version = "1.3.1"
 
 //go:embed all:frontend/dist
 var assets embed.FS
