@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -169,7 +170,9 @@ func validateCommand(command string) error {
 	if strings.HasPrefix(command, "-") || !commandRE.MatchString(command) {
 		return fmt.Errorf("invalid remote command %q", command)
 	}
-	if strings.Contains(command, "/") && !filepath.IsAbs(command) {
+	// The command runs on the remote (Unix) host, so judge it by POSIX rules
+	// whatever OS this client runs on.
+	if strings.Contains(command, "/") && !path.IsAbs(command) {
 		return fmt.Errorf("remote command %q must be an absolute path or bare name", command)
 	}
 	return nil
