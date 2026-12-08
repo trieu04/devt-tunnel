@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
 import type { ContextsView } from "../../bindings/github.com/trieu04/devt-tunnel/internal/host/models";
-import { Overview, Service } from "../api";
+import type { Overview } from "../api";
 import { isActive } from "../lib/filter";
 import { pendingContextNames } from "./AppHeader";
 import { ContextSwitcher } from "./ContextSwitcher";
@@ -17,12 +16,6 @@ export function StatusBar({
   dirty: boolean;
   onManageContexts: () => void;
 }) {
-  const [ssh, setSSH] = useState({ path: "~/.ssh/config", hosts: 0 });
-  useEffect(() => {
-    Service.SSHHosts("")
-      .then((result) => setSSH({ path: result.configPath || "~/.ssh/config", hosts: (result.hosts ?? []).length }))
-      .catch(() => undefined);
-  }, [contexts.active]);
   const running = (overview.tunnels ?? []).filter((item) => isActive(item.status.state)).length;
   const mac = navigator.platform.startsWith("Mac");
   return (
@@ -34,10 +27,6 @@ export function StatusBar({
         onManage={onManageContexts}
       />
       <span>{running} running</span>
-      <span>
-        OpenSSH · <span className="mono">{ssh.path}</span> · {ssh.hosts} hosts
-      </span>
-      <span>Secrets in {overview.keychainName || "OS keychain"}</span>
       <span className="status-shortcuts">
         {mac
           ? "⌘K quick launch · ⌘F filter · ⌘N new · ⌘E edit · ⌘↵ start/stop"

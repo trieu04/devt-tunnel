@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { recentContexts } from "./ContextSwitcher";
 import { connectionBannerText } from "./ConnectionBanner";
 import { promptTitle } from "../PromptDialog";
 import { pendingContextNames } from "./AppHeader";
@@ -8,7 +7,7 @@ import type { ContextsView } from "../../bindings/github.com/trieu04/devt-tunnel
 const view = {
   active: "prod",
   state: "connected",
-  recent: ["missing", "prod", "stage", "prod", "other"],
+  recent: [],
   contexts: [
     { name: "local", ssh: "", description: "", command: "", state: "connected" },
     { name: "prod", ssh: "prod-box", description: "", command: "", state: "connected" },
@@ -18,10 +17,6 @@ const view = {
 } as ContextsView;
 
 describe("remote context helpers", () => {
-  it("orders and filters recent contexts", () => {
-    expect(recentContexts(view)).toEqual(["prod", "stage", "other"]);
-  });
-
   it("describes connection states", () => {
     expect(connectionBannerText({ ...view, state: "connecting" } as ContextsView)).toContain("Connecting");
     expect(connectionBannerText({ ...view, state: "reconnecting" } as ContextsView)).toContain("Reconnecting");

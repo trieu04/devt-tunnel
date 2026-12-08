@@ -16,40 +16,18 @@ import { ShortcutsSettings } from "./settings/ShortcutsSettings";
 
 type Page = "mcp" | "general" | "contexts" | "vault" | "profiles" | "groups" | "ssh" | "binaries" | "shortcuts";
 
-/** The navigation, grouped by what a person comes to change. */
-const SECTIONS: { title: string; pages: [Page, string][] }[] = [
-  {
-    title: "App",
-    pages: [
-      ["general", "General"],
-      ["shortcuts", "Shortcuts"],
-    ],
-  },
-  {
-    title: "Connections",
-    pages: [
-      ["contexts", "Contexts"],
-      ["ssh", "Config files"],
-      ["vault", "Vault"],
-    ],
-  },
-  {
-    title: "Organize",
-    pages: [
-      ["profiles", "Profiles"],
-      ["groups", "Groups"],
-    ],
-  },
-  {
-    title: "Advanced",
-    pages: [
-      ["binaries", "Binaries"],
-      ["mcp", "MCP"],
-    ],
-  },
+/** The navigation, most used first: the app itself, where tunnels run, then what organizes them. */
+const PAGES: [Page, string][] = [
+  ["general", "General"],
+  ["contexts", "Contexts"],
+  ["ssh", "Config files"],
+  ["shortcuts", "Shortcuts"],
+  ["vault", "Vault"],
+  ["profiles", "Profiles"],
+  ["groups", "Groups"],
+  ["binaries", "Binaries"],
+  ["mcp", "MCP"],
 ];
-
-const PAGES: [Page, string][] = SECTIONS.flatMap((section) => section.pages);
 
 export function SettingsScreen({
   overview,
@@ -107,21 +85,16 @@ export function SettingsScreen({
       </ScreenHeader>
       <div className="settings-shell">
         <nav className="settings-nav" aria-label="Settings">
-          {SECTIONS.map((section) => (
-            <div className="settings-nav-section" key={section.title}>
-              <h2>{section.title}</h2>
-              {section.pages.map(([id, label]) => (
-                <button
-                  key={id}
-                  aria-pressed={page === id}
-                  aria-current={page === id ? "page" : undefined}
-                  onClick={() => go(id)}
-                >
-                  <span>{label}</span>
-                  {issues[id] && <span className="nav-issue" title={issues[id]} aria-label={issues[id]} />}
-                </button>
-              ))}
-            </div>
+          {PAGES.map(([id, label]) => (
+            <button
+              key={id}
+              aria-pressed={page === id}
+              aria-current={page === id ? "page" : undefined}
+              onClick={() => go(id)}
+            >
+              <span>{label}</span>
+              {issues[id] && <span className="nav-issue" title={issues[id]} aria-label={issues[id]} />}
+            </button>
           ))}
         </nav>
         <section className={`settings-page ${organizing ? "settings-page-organize" : ""}`}>

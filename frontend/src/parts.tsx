@@ -3,20 +3,24 @@ import { createPortal } from "react-dom";
 import type { Forward } from "../bindings/github.com/trieu04/devt-tunnel/internal/core/model";
 import { STATE_LABELS } from "./lib/filter";
 
-export function AppLogo({ size = 28 }: { size?: number }) {
+/** The devT Tunnel mark: a tunnel with a gate, on a square tile that follows the theme. */
+export function AppLogo({ size = 40 }: { size?: number }) {
   return (
-    <svg className="app-logo" role="img" aria-label="devT Tunnel" width={size} height={size} viewBox="100 100 824 824">
-      <rect x="100" y="100" width="824" height="824" fill="#141416" />
-      <g fill="#f7f7f4">
-        <rect x="336" y="336" width="352" height="56" />
-        <rect x="336" y="632" width="352" height="56" />
-        <rect x="336" y="392" width="56" height="240" />
-        <rect x="632" y="392" width="56" height="240" />
-        <rect x="224" y="484" width="112" height="56" />
-        <rect x="688" y="484" width="112" height="56" />
-      </g>
-      <rect x="448" y="392" width="56" height="240" fill="#3d6bff" />
+    <svg className="app-logo" role="img" aria-label="devT Tunnel" width={size} height={size} viewBox="0 0 72 72">
+      <rect className="app-logo-tile" x="0.5" y="0.5" width="71" height="71" />
+      <path className="app-logo-ink" fillRule="evenodd" d="M19 19H53V53H19V19ZM25 25V47H47V25H25Z" />
+      <path className="app-logo-ink" d="M11 33H19V39H11V33ZM53 33H61V39H53V33Z" />
+      <path className="app-logo-gate" d="M30 25H36V47H30V25Z" />
     </svg>
+  );
+}
+
+/** "devT Tunnel" set beside the mark, as in the brand lockup. */
+export function Wordmark() {
+  return (
+    <span className="wordmark" aria-hidden="true">
+      <span className="wordmark-strong">devT</span> Tunnel
+    </span>
   );
 }
 
@@ -217,6 +221,26 @@ export function SettingsGlyph() {
     >
       <circle cx="12" cy="12" r="3" />
       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0-1.17-2.82H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    </svg>
+  );
+}
+
+/** Remote-connection glyph: a ">" over a "<", offset like a pair of brackets. */
+export function RemoteGlyph() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="remote-glyph"
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="square"
+      strokeLinejoin="miter"
+    >
+      <path d="M3.5 2l4 4-4 4M12.5 6l-4 4 4 4" />
     </svg>
   );
 }

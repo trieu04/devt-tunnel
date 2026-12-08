@@ -1,5 +1,5 @@
 import type { Overview } from "../api";
-import { AppLogo, PlusGlyph, SearchGlyph } from "../parts";
+import { AppLogo, PlusGlyph, SearchGlyph, Wordmark } from "../parts";
 
 export function pendingContextNames(overview: Overview): string[] {
   return (overview.prompts ?? []).map((prompt) => {
@@ -24,8 +24,9 @@ export function AppHeader({
 }) {
   return (
     <header className="topbar">
-      <button type="button" className="logo-button" aria-label="Home" title="Home" onClick={onHome}>
+      <button type="button" className="logo-button brand" aria-label="devT Tunnel, home" title="Home" onClick={onHome}>
         <AppLogo />
+        <Wordmark />
       </button>
       <div className="search">
         <SearchGlyph />

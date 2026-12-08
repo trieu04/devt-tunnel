@@ -19,6 +19,9 @@ describe("command summary", () => {
     );
     expect(commandSummary(tunnel({ type: "cloudflared", cloudflared: { name: "prod" } }))).toBe("cloudflared prod");
     expect(commandSummary(tunnel({ type: "command", command: { line: "npm run dev" } }))).toBe("> npm run dev");
+    expect(commandSummary(tunnel({ type: "command", command: { line: "npm run dev", dir: "~/web" } }))).toBe(
+      "~/web > npm run dev",
+    );
   });
 });
 
