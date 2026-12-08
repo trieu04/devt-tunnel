@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateContextDraft } from "./ContextsSettings";
+import { contextFieldErrors, validateContextDraft } from "./ContextsSettings";
 
 const context = (patch: Partial<{ name: string; ssh: string; command: string; description: string }> = {}) => ({
   name: "prod",
@@ -25,5 +25,13 @@ describe("context form validation", () => {
   it("rejects shell syntax in commands", () => {
     expect(validateContextDraft(context({ command: "devt-tunnel --debug" }))).toContain("bare name");
     expect(validateContextDraft(context({ command: "opt/devt-tunnel" }))).toContain("absolute path");
+  });
+});
+
+describe("context field errors", () => {
+  it("reports each field on its own", () => {
+    const errors = contextFieldErrors(context({ name: "Prod", ssh: "", command: "a b" }));
+    expect(Object.keys(errors).sort()).toEqual(["command", "name", "ssh"]);
+    expect(contextFieldErrors(context())).toEqual({});
   });
 });

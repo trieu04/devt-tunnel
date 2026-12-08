@@ -1,29 +1,55 @@
 import { useEffect, useRef, useState } from "react";
 import { ScreenHeader } from "../app/ScreenHeader";
 import type { Kind } from "../../bindings/github.com/trieu04/devt-tunnel/internal/core/secret/models";
-import { onSettingsChanged, Overview, Service } from "../api";
+import { Overview, Service } from "../api";
 import { localOnlyProps } from "../app/remote";
-import { SHORTCUTS } from "../app/shortcuts";
 import { Binaries } from "./BinariesSettings";
 import { ContextsSettings } from "./ContextsSettings";
 import { McpSettings } from "./McpSettings";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { GroupsScreen } from "./GroupsScreen";
 import { ProfilesScreen } from "./ProfilesScreen";
+import { relativeTime } from "./settings/parts";
+import { ConfigFilesSettings } from "./settings/ConfigFilesSettings";
+import { GeneralSettings } from "./settings/GeneralSettings";
+import { ShortcutsSettings } from "./settings/ShortcutsSettings";
 
 type Page = "mcp" | "general" | "contexts" | "vault" | "profiles" | "groups" | "ssh" | "binaries" | "shortcuts";
 
-const PAGES: [Page, string][] = [
-  ["general", "General"],
-  ["contexts", "Contexts"],
-  ["mcp", "MCP"],
-  ["vault", "Vault"],
-  ["profiles", "Profiles"],
-  ["groups", "Groups"],
-  ["ssh", "Config files"],
-  ["binaries", "Binaries"],
-  ["shortcuts", "Shortcuts"],
+/** The navigation, grouped by what a person comes to change. */
+const SECTIONS: { title: string; pages: [Page, string][] }[] = [
+  {
+    title: "App",
+    pages: [
+      ["general", "General"],
+      ["shortcuts", "Shortcuts"],
+    ],
+  },
+  {
+    title: "Connections",
+    pages: [
+      ["contexts", "Contexts"],
+      ["ssh", "Config files"],
+      ["vault", "Vault"],
+    ],
+  },
+  {
+    title: "Organize",
+    pages: [
+      ["profiles", "Profiles"],
+      ["groups", "Groups"],
+    ],
+  },
+  {
+    title: "Advanced",
+    pages: [
+      ["binaries", "Binaries"],
+      ["mcp", "MCP"],
+    ],
+  },
 ];
+
+const PAGES: [Page, string][] = SECTIONS.flatMap((section) => section.pages);
 
 export function SettingsScreen({
   overview,
@@ -44,9 +70,15 @@ export function SettingsScreen({
   const [page, setPage] = useState<Page>(PAGES.some(([id]) => id === initial) ? (initial as Page) : "general");
   const leaveGuard = useRef<((next: () => void) => void) | null>(null);
   const leave = (next: () => void) => (leaveGuard.current ? leaveGuard.current(next) : next());
-  const title = page === "ssh" ? "SSH & config files" : capitalize(page);
+  const title = PAGES.find(([id]) => id === page)?.[1] ?? "Settings";
   const organizing = page === "profiles" || page === "groups";
   const organizeItem = page === initial ? item : undefined;
+  const go = (next: Page) => page !== next && leave(() => setPage(next));
+  const issues: Partial<Record<Page, string>> = {
+    ssh: overview.configError ? "The definitions file has an error" : undefined,
+    shortcuts: overview.shortcutError ? "The global shortcut is not registered" : undefined,
+    vault: overview.keychainAvailable ? undefined : "The keyring is unavailable",
+  };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -74,16 +106,29 @@ export function SettingsScreen({
         )}
       </ScreenHeader>
       <div className="settings-shell">
-        <nav className="settings-nav">
-          {PAGES.map(([id, label]) => (
-            <button key={id} aria-pressed={page === id} onClick={() => page !== id && leave(() => setPage(id))}>
-              {label}
-            </button>
+        <nav className="settings-nav" aria-label="Settings">
+          {SECTIONS.map((section) => (
+            <div className="settings-nav-section" key={section.title}>
+              <h2>{section.title}</h2>
+              {section.pages.map(([id, label]) => (
+                <button
+                  key={id}
+                  aria-pressed={page === id}
+                  aria-current={page === id ? "page" : undefined}
+                  onClick={() => go(id)}
+                >
+                  <span>{label}</span>
+                  {issues[id] && <span className="nav-issue" title={issues[id]} aria-label={issues[id]} />}
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
         <section className={`settings-page ${organizing ? "settings-page-organize" : ""}`}>
-          {page === "general" && <General overview={overview} remote={remote} />}
-          {page === "contexts" && <ContextsSettings initial={organizeItem} />}
+          {page === "general" && (
+            <GeneralSettings overview={overview} remote={remote} onOpen={(next) => go(next as Page)} />
+          )}
+          {page === "contexts" && <ContextsSettings initial={organizeItem} leaveGuard={leaveGuard} />}
           {page === "mcp" &&
             (remote ? (
               <div className="card">
@@ -100,93 +145,12 @@ export function SettingsScreen({
           {page === "groups" && (
             <GroupsScreen overview={overview} initial={organizeItem} refresh={refresh} leaveGuard={leaveGuard} />
           )}
-          {page === "ssh" && <SSHConfig overview={overview} remote={remote} />}
+          {page === "ssh" && <ConfigFilesSettings overview={overview} remote={remote} />}
           {page === "binaries" && <Binaries overview={overview} focus={organizeItem} remote={remote} />}
-          {page === "shortcuts" && <Shortcuts overview={overview} />}
+          {page === "shortcuts" && <ShortcutsSettings overview={overview} remote={remote} />}
         </section>
       </div>
     </main>
-  );
-}
-
-function General({ overview, remote }: { overview: Overview; remote: boolean }) {
-  const [version, setVersion] = useState("");
-  const [update, setUpdate] = useState<{ available: boolean; latest: string; url: string } | null>(null);
-  const [checksEnabled, setChecksEnabled] = useState(false);
-  const [error, setError] = useState("");
-  const [cli, setCli] = useState<{ supported: boolean; installed: boolean; link: string; onPath: boolean } | null>(
-    null,
-  );
-  useEffect(() => {
-    const load = () => {
-      Service.UpdateChecksEnabled().then(setChecksEnabled);
-    };
-    const off = onSettingsChanged(load);
-    Service.CLIStatus().then(setCli);
-    Service.AppVersion().then(setVersion);
-    load();
-    return off;
-  }, []);
-  const toggleChecks = (enabled: boolean) => {
-    setChecksEnabled(enabled);
-    Service.SetUpdateChecks(enabled).catch((reason) => setError(String(reason)));
-  };
-  return (
-    <div className="card">
-      <h1>General</h1>
-      <dl>
-        <dt>Version</dt>
-        <dd>{version}</dd>
-        <dt>Window behavior</dt>
-        <dd>Closing keeps tunnels running when a tray is available.</dd>
-        <dt>Secrets</dt>
-        <dd>{overview.keychainName}</dd>
-        {!remote && cli?.supported && (
-          <>
-            <dt>Command line</dt>
-            <dd>
-              {cli.installed ? (
-                <>
-                  <code>devt-tunnel</code> is linked at <code>{cli.link}</code>
-                  {!cli.onPath && <> (add its folder to your PATH)</>}
-                </>
-              ) : (
-                <button
-                  onClick={() =>
-                    Service.InstallCLI()
-                      .then(setCli)
-                      .catch((reason) => setError(String(reason)))
-                  }
-                >
-                  Install devt-tunnel command
-                </button>
-              )}
-            </dd>
-          </>
-        )}
-        <dt>Updates</dt>
-        <dd>
-          {update?.available ? <a href={update.url}>Version {update.latest} is available</a> : "Up to date"}{" "}
-          <button
-            onClick={() =>
-              Service.CheckForUpdate(true)
-                .then(setUpdate)
-                .catch((reason) => setError(String(reason)))
-            }
-          >
-            Check now
-          </button>
-        </dd>
-      </dl>
-      <label className="check">
-        <input type="checkbox" checked={checksEnabled} onChange={(event) => toggleChecks(event.target.checked)} />
-        Check for releases automatically
-      </label>
-      {error && <p className="error-text">{error}</p>}
-      <p className="muted">
-        devt-tunnel only connects to the network for the optional release check and for binaries you choose to download.
-      </p>
-    </div>
   );
 }
 
@@ -372,86 +336,6 @@ function Vault({ overview, remote }: { overview: Overview; remote: boolean }) {
   );
 }
 
-function SSHConfig({ overview, remote }: { overview: Overview; remote: boolean }) {
-  const [hosts, setHosts] = useState<{ configPath: string; hosts: unknown[] | null; warnings: string[] | null } | null>(
-    null,
-  );
-  const load = () => Service.SSHHosts("").then(setHosts);
-  useEffect(() => {
-    void load();
-  }, []);
-  return (
-    <div className="card">
-      <h1>SSH & config files</h1>
-      <dl>
-        <dt>Definitions</dt>
-        <dd className="mono">{overview.configPath}</dd>
-        <dt>SSH config</dt>
-        <dd className="mono">{hosts?.configPath}</dd>
-        <dt>Hosts</dt>
-        <dd>{hosts?.hosts?.length ?? 0}</dd>
-      </dl>
-      <div className="actions">
-        <button {...localOnlyProps(remote)} onClick={() => Service.RevealConfig()}>
-          Reveal definitions
-        </button>
-        <button onClick={() => Service.Reload()}>Reload definitions</button>
-        <button
-          onClick={() => {
-            Service.ReloadSSHHosts();
-            load();
-          }}
-        >
-          Reload hosts
-        </button>
-      </div>
-      {hosts?.warnings?.map((warning) => (
-        <p className="warning" key={warning}>
-          {warning}
-        </p>
-      ))}
-    </div>
-  );
-}
-
-function Shortcuts({ overview }: { overview: Overview }) {
-  const [value, setValue] = useState(overview.shortcut);
-  const [error, setError] = useState(overview.shortcutError);
-  return (
-    <div className="card">
-      <h1>Shortcuts</h1>
-      <label className="field">
-        <span>Global quick launch</span>
-        <div className="address">
-          <input value={value} onChange={(event) => setValue(event.target.value)} />
-          <button onClick={() => Service.SetShortcut(value).catch((reason) => setError(String(reason)))}>Save</button>
-          <button
-            onClick={() => {
-              setValue("");
-              Service.SetShortcut("");
-            }}
-          >
-            Reset
-          </button>
-        </div>
-      </label>
-      {error && <p className="error-text">{error}</p>}
-      <table>
-        <tbody>
-          {SHORTCUTS.map((shortcut) => (
-            <tr key={shortcut.action}>
-              <td>{shortcut.label}</td>
-              <td>
-                <kbd>{navigator.platform.startsWith("Mac") ? shortcut.mac : shortcut.other}</kbd>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 function capitalize(value: string) {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
@@ -465,22 +349,4 @@ function kindLabel(value: Kind) {
         : "Env variable";
 }
 
-/** "5 minutes ago", "3 days ago": the age of a moment, not its exact time. */
-export function relativeTime(value: string, now: number): string {
-  const time = new Date(value).getTime();
-  if (Number.isNaN(time)) return value;
-  const seconds = Math.round((time - now) / 1000);
-  const units: [Intl.RelativeTimeFormatUnit, number][] = [
-    ["year", 31536000],
-    ["month", 2592000],
-    ["week", 604800],
-    ["day", 86400],
-    ["hour", 3600],
-    ["minute", 60],
-  ];
-  const format = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
-  for (const [unit, size] of units) {
-    if (Math.abs(seconds) >= size) return format.format(Math.round(seconds / size), unit);
-  }
-  return "just now";
-}
+export { relativeTime } from "./settings/parts";
