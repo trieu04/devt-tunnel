@@ -170,12 +170,28 @@ export function NewDraft(kind: model$0.TunnelType): $CancellablePromise<model$0.
     return $Call.ByID(2040666205, kind);
 }
 
+/**
+ * OpenFolder opens a folder, such as a command's working directory, in the
+ * app the OS uses for folders: Finder, Explorer or the desktop's file manager.
+ */
+export function OpenFolder(path: string): $CancellablePromise<void> {
+    return $Call.ByID(2099339004, path);
+}
+
 export function OpenIn(screen: string, param: string): $CancellablePromise<void> {
     return $Call.ByID(1614092343, screen, param);
 }
 
 export function Overview(): $CancellablePromise<api$0.Overview> {
     return $Call.ByID(886523795);
+}
+
+/**
+ * PickDirectory shows a native folder dialog, opened at start when that folder
+ * exists, and returns the chosen path, or "" when the person cancels.
+ */
+export function PickDirectory(title: string, start: string): $CancellablePromise<string> {
+    return $Call.ByID(2330339204, title, start);
 }
 
 /**

@@ -6,17 +6,31 @@ export type SecretOption = { name: string; kind: string; state: string };
 export const ShowAllErrors = createContext(false);
 
 /** An empty required field is marked only after the person left it or tried to save, not on a fresh form. */
-export function Field({ label, children, invalid = false }: { label: string; children: ReactNode; invalid?: boolean }) {
+export function Field({
+  label,
+  children,
+  invalid = false,
+  full = false,
+  hint,
+}: {
+  label: string;
+  children: ReactNode;
+  invalid?: boolean;
+  /** Spans every column of a grid card. */
+  full?: boolean;
+  hint?: ReactNode;
+}) {
   const showAll = useContext(ShowAllErrors);
   const [touched, setTouched] = useState(false);
   const shown = invalid && (touched || showAll);
   return (
-    <label className={`field${shown ? " field-invalid" : ""}`} onBlur={() => setTouched(true)}>
+    <label className={`field${full ? " full" : ""}${shown ? " field-invalid" : ""}`} onBlur={() => setTouched(true)}>
       <span className="field-label">
         {label}
         {shown && <span className="field-required"> · required</span>}
       </span>
       {children}
+      {hint && <small>{hint}</small>}
     </label>
   );
 }

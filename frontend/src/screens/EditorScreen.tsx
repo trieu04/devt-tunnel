@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ScreenHeader } from "../app/ScreenHeader";
+import { localOnlyProps } from "../app/remote";
 import { TunnelType } from "../../bindings/github.com/trieu04/devt-tunnel/internal/core/model/models";
 import type { Tunnel } from "../../bindings/github.com/trieu04/devt-tunnel/internal/core/model/models";
 import { Service } from "../api";
@@ -8,6 +9,7 @@ import { DownloadControl } from "../DownloadControl";
 import { onToolDownloaded } from "../downloads";
 import { binariesParam, missingToolFromFinding } from "../lib/binaries";
 import { ConfirmDialog } from "../ConfirmDialog";
+import { CloseGlyph, CodeBlock, FolderGlyph, PlayGlyph, SaveGlyph } from "../parts";
 import { CloudflaredFields } from "./editor/CloudflaredFields";
 import { SecretOption, Field, ShowAllErrors, Toggle } from "./editor/controls";
 import { NewGroupDialog } from "./editor/NewGroupDialog";
@@ -17,13 +19,18 @@ import { SSHFields, SSHHost } from "./editor/SSHFields";
 type Named = { id: string; name: string };
 type Props = {
   source?: string;
-  onDone: (id?: string) => void;
+  /** Saved: the tunnel's id, and whether it is a new one. */
+  onDone: (id?: string, created?: boolean) => void;
   onNavigate?: (screen: string, param?: string) => void;
   profiles: Named[];
   groups: Named[];
   onDirtyChange?: (dirty: boolean) => void;
   /** Every tunnel, so a default name never repeats one. */
   tunnels?: Named[];
+  /** The group page the editor was opened from: a new tunnel starts in it. */
+  group?: string;
+  /** Another context is active: local-only helpers such as the folder picker are off. */
+  remote?: boolean;
 };
 
 export function EditorScreen({
@@ -34,6 +41,8 @@ export function EditorScreen({
   groups,
   onDirtyChange,
   tunnels = [],
+  group = "",
+  remote = false,
 }: Props) {
   const [recheck, setRecheck] = useState(0);
   const [draft, setDraft] = useState<Tunnel | null>(null);
@@ -70,11 +79,22 @@ export function EditorScreen({
         const id = source.slice(5);
         const overview = await Service.Overview();
         value = structuredClone((overview.tunnels ?? []).find((v) => v.tunnel.id === id)!.tunnel);
-      } else if (source.startsWith("duplicate:")) value = await Service.DuplicateDraft(source.slice(10));
-      else {
+      } else if (source.startsWith("duplicate:")) {
+        // The suggested id is only a hint: saving creates a tunnel only from an empty id.
+        const copy = await Service.DuplicateDraft(source.slice(10));
+        value = {
+          ...copy,
+          id: "",
+          name: uniqueName(
+            copy.name,
+            tunnels.map((tunnel) => tunnel.name),
+          ),
+        };
+      } else {
         value = await Service.NewDraft(TunnelType.TypeSSH);
         if (source.startsWith("host:")) value.ssh = { ...(value.ssh ?? {}), host: source.slice(5) };
         if (source.startsWith("name:")) value.name = source.slice(5);
+        if (group) value.groups = [group];
       }
       setDraft(value);
       setOriginal(stable(value));
@@ -193,7 +213,7 @@ export function EditorScreen({
     setError("");
     try {
       const id = await Service.SaveTunnel({ ...draft, name: draft.name.trim() || autoName }, start);
-      onDone(id);
+      onDone(id, !draft.id);
     } catch (reason) {
       setError(String(reason));
     }
@@ -230,7 +250,8 @@ export function EditorScreen({
   const parse = async () => {
     try {
       const result = await Service.ImportCommand(paste);
-      setDraft({ ...result.tunnel, id: "", name: draft?.name ?? "Imported tunnel" });
+      // Keep what the person already chose, such as the groups, around the parsed command.
+      setDraft((current) => mergeImportedDraft(current, result.tunnel));
       setWarnings(result.warnings ?? []);
       setPaste("");
       setPasteMode(false);
@@ -239,24 +260,46 @@ export function EditorScreen({
     }
   };
 
+  const chooseDir = async () => {
+    try {
+      const picked = await Service.PickDirectory("Choose working directory", draft?.command?.dir ?? "");
+      if (picked)
+        setDraft((current) =>
+          current?.command ? { ...current, command: { ...current.command, dir: picked } } : current,
+        );
+    } catch (reason) {
+      setError(String(reason));
+    }
+  };
+  const title = draft?.id
+    ? `Edit ${draft.name || autoName}`
+    : source.startsWith("duplicate:")
+      ? "Duplicate tunnel"
+      : "New tunnel";
+
   if (!draft)
     return (
       <main className="screen editor">
-        <ScreenHeader title="New tunnel" onHome={() => onDone()} />
+        <ScreenHeader title={title} onHome={() => onDone()} />
         <p className="screen-loading">Loading editor…</p>
       </main>
     );
   return (
     <main className="screen editor">
-      <ScreenHeader title={draft.id ? `Edit ${draft.name || autoName}` : "New tunnel"} onHome={cancel}>
+      <ScreenHeader title={title} onHome={cancel}>
         <SaveHint missing={missing} blocking={blocking} startBlocked={startBlocked} shown={showErrors} />
         {dirty && <span className="unsaved-pill">Unsaved changes</span>}
-        <button onClick={cancel}>Cancel</button>
+        <button onClick={cancel}>
+          <CloseGlyph />
+          Cancel
+        </button>
         <button className="outline-strong" onClick={() => save(false)} disabled={blocking}>
+          <SaveGlyph />
           Save
         </button>
         <button className="primary" onClick={() => save(true)} disabled={blocking || startBlocked}>
-          ▷ Save & start
+          <PlayGlyph />
+          Save & start
         </button>
       </ScreenHeader>
       {error && (
@@ -325,25 +368,57 @@ export function EditorScreen({
               {draft.type === "ngrok" && <NgrokFields draft={draft} update={update} secrets={secrets} />}
               {draft.type === "cloudflared" && <CloudflaredFields draft={draft} update={update} secrets={secrets} />}
               {draft.type === "command" && (
-                <section className="card grid">
+                <section className="card grid command-fields">
                   <h2>Command</h2>
-                  <Field label="Command line" invalid={!draft.command?.line.trim()}>
+                  <Field label="Command line" invalid={!draft.command?.line.trim()} full>
                     <textarea
+                      className="mono"
                       value={draft.command?.line ?? ""}
                       required
+                      spellCheck={false}
+                      placeholder="pnpm dev --port 3000"
                       aria-invalid={!draft.command?.line.trim()}
                       onChange={(event) => update({ command: { ...draft.command!, line: event.target.value } })}
                     />
                   </Field>
-                  <Field label="Working directory">
-                    <input
-                      value={draft.command?.dir ?? ""}
-                      onChange={(event) => update({ command: { ...draft.command!, dir: event.target.value } })}
-                    />
+                  <Field
+                    label="Working directory"
+                    full
+                    hint="The folder the command runs in. Accepts ~ for your home folder."
+                  >
+                    <span className="address">
+                      <input
+                        className="mono"
+                        value={draft.command?.dir ?? ""}
+                        spellCheck={false}
+                        placeholder="~/projects/app"
+                        onChange={(event) => update({ command: { ...draft.command!, dir: event.target.value } })}
+                      />
+                      <button
+                        type="button"
+                        className="pick-button"
+                        {...localOnlyProps(remote)}
+                        onClick={(event) => {
+                          // Inside the field's label: keep the click from focusing the input instead.
+                          event.preventDefault();
+                          void chooseDir();
+                        }}
+                      >
+                        <FolderGlyph />
+                        Choose…
+                      </button>
+                    </span>
                   </Field>
-                  <Field label="Ready log regex">
+                  <Field
+                    label="Ready log regex"
+                    full
+                    hint="The tunnel counts as running once a log line matches. Empty: after it stays up for 3 seconds."
+                  >
                     <input
+                      className="mono"
                       value={draft.command?.readyLog ?? ""}
+                      spellCheck={false}
+                      placeholder="Local:\s+https?://\S+"
                       onChange={(event) => update({ command: { ...draft.command!, readyLog: event.target.value } })}
                     />
                   </Field>
@@ -416,11 +491,6 @@ export function EditorScreen({
               </div>
               <div className="full toggle-row">
                 <Toggle
-                  label="Favorite (shows in tray)"
-                  value={!!draft.favorite}
-                  onChange={(favorite) => update({ favorite })}
-                />
-                <Toggle
                   label="Start when devt-tunnel opens"
                   value={!!draft.startOnLaunch}
                   onChange={(startOnLaunch) => update({ startOnLaunch })}
@@ -433,18 +503,10 @@ export function EditorScreen({
               </div>
             </section>
             <section className="card">
-              <div className="section-line">
-                <h2>Command preview</h2>
-                <button
-                  className="small-button"
-                  onClick={() => navigator.clipboard.writeText(evaluation.preview || lastPreview)}
-                >
-                  Copy
-                </button>
-              </div>
-              <pre className={`mono command command-dark ${evaluation.buildError ? "dim" : ""}`}>
+              <h2>Command preview</h2>
+              <CodeBlock text={evaluation.preview || lastPreview} dim={!!evaluation.buildError}>
                 {evaluation.preview || lastPreview || "Complete the required fields."}
-              </pre>
+              </CodeBlock>
               {evaluation.buildError && <p className="error-text">{evaluation.buildError}</p>}
               <p className="muted preview-note">Updates as you edit. This is exactly what devt-tunnel runs.</p>
             </section>

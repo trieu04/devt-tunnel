@@ -1,4 +1,4 @@
-import { ReactNode, SyntheticEvent, useState } from "react";
+import { ReactNode, SyntheticEvent, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Forward } from "../bindings/github.com/trieu04/devt-tunnel/internal/core/model";
 import { STATE_LABELS } from "./lib/filter";
@@ -87,6 +87,38 @@ export function CopyGlyph() {
     >
       <rect x="9" y="9" width="11" height="11" />
       <path d="M5 15V4h11" />
+    </svg>
+  );
+}
+
+export function CheckGlyph() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+    >
+      <path d="m5 12.5 4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+
+export function FolderGlyph() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+    >
+      <path d="M3 6h6l2 2h10v11H3z" />
     </svg>
   );
 }
@@ -317,5 +349,97 @@ export function HoverTip({ className, lines, children }: { className?: string; l
           document.body,
         )}
     </>
+  );
+}
+
+function LineGlyph({ d }: { d: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={d} />
+    </svg>
+  );
+}
+
+export function CloseGlyph() {
+  return <LineGlyph d="M6 6l12 12M18 6 6 18" />;
+}
+
+/** A disk: write the definition without starting it. */
+export function SaveGlyph() {
+  return <LineGlyph d="M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6" />;
+}
+
+export function EditGlyph() {
+  return <LineGlyph d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />;
+}
+
+/** Two sheets with a plus: a new tunnel made from this one. */
+export function DuplicateGlyph() {
+  return <LineGlyph d="M8 8h12v12H8zM4 16V4h12M14 11v6M11 14h6" />;
+}
+
+export function RestartGlyph() {
+  return <LineGlyph d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" />;
+}
+
+/**
+ * A folder with an arrow out of it: open in the OS's file manager.
+ * Drawn on its own 20px grid at 1:1 so every stroke lands on whole pixels.
+ */
+export function OpenFolderGlyph() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="20"
+      height="20"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M10 16.25H3.75a1 1 0 0 1-1-1v-10.5a1 1 0 0 1 1-1h3.5l1.75 2h7.25a1 1 0 0 1 1 1V10" />
+      <path d="M12.75 16.75l4.5-4.5M13.75 12.25h3.5v3.5" />
+    </svg>
+  );
+}
+
+/** Dark code with a copy icon in its corner that confirms the copy for a moment. */
+export function CodeBlock({ text, dim, children }: { text: string; dim?: boolean; children: ReactNode }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <div className="code-block">
+      <pre className={`mono command command-dark ${dim ? "dim" : ""}`}>{children}</pre>
+      <button
+        className="icon-button code-copy"
+        aria-label={copied ? "Copied" : "Copy command"}
+        title={copied ? "Copied" : "Copy command"}
+        disabled={!text}
+        onClick={() =>
+          navigator.clipboard
+            .writeText(text)
+            .then(() => setCopied(true))
+            .catch(() => undefined)
+        }
+      >
+        {copied ? <CheckGlyph /> : <CopyGlyph />}
+      </button>
+    </div>
   );
 }

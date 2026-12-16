@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ONLY_LOCAL_TITLE } from "../app/remote";
 import { Overview, Service, TunnelView, onLogsAppended, openURL } from "../api";
 import type { LocalForward } from "../../bindings/github.com/trieu04/devt-tunnel/internal/host/models";
 import { AgentBadge, EphemeralTag } from "../AgentBadge";
@@ -7,18 +8,23 @@ import { SaveTunnelDialog } from "../SaveTunnelDialog";
 import { binariesParam } from "../lib/binaries";
 import { applyLogUpdate } from "../lib/logs";
 import { commandSummary, fitCount } from "../lib/summary";
-import { ListPage, ViewFilter, filterTunnels, inGroup, isActive, pageGroup } from "../lib/filter";
+import { ListPage, ViewFilter, filterTunnels, inGroup, isActive, matchesSearch, pageGroup } from "../lib/filter";
 import {
   ChevronGlyph,
+  CodeBlock,
   CopyGlyph,
   DiagonalCollapseGlyph,
   DiagonalExpandGlyph,
   DownloadGlyph,
+  DuplicateGlyph,
+  EditGlyph,
   ExpandGlyph,
   HoverTip,
   MoreVerticalGlyph,
+  OpenFolderGlyph,
   PlayGlyph,
   PlusGlyph,
+  RestartGlyph,
   SettingsGlyph,
   StateBadge,
   StopGlyph,
@@ -34,6 +40,9 @@ export function TunnelsScreen({
   page: requestedPage,
   onPage,
   query,
+  onQuery,
+  reveal = null,
+  onRevealed,
   remote,
   activeContext,
 }: {
@@ -45,6 +54,10 @@ export function TunnelsScreen({
   page: ListPage;
   onPage: (page: ListPage) => void;
   query: string;
+  onQuery?: (query: string) => void;
+  /** A tunnel just saved: once the overview has it, it is shown, selected and scrolled to. */
+  reveal?: { id: string; created: boolean } | null;
+  onRevealed?: () => void;
   remote: boolean;
   activeContext: string;
 }) {
@@ -55,6 +68,8 @@ export function TunnelsScreen({
   const [localForwards, setLocalForwards] = useState<Record<string, LocalForward>>({});
   const [forwardToast, setForwardToast] = useState<LocalForward | null>(null);
   const [now, setNow] = useState(Date.now());
+  // The row to bring into view, and whether to mark it as new for a moment.
+  const [spotlight, setSpotlight] = useState<{ id: string; flash: boolean } | null>(null);
   const [sshInfo, setSSHInfo] = useState<{ path: string; hosts: { alias: string }[] }>({
     path: "~/.ssh/config",
     hosts: [],
@@ -79,9 +94,38 @@ export function TunnelsScreen({
   useEffect(() => {
     if (page !== requestedPage) onPage(page);
   }, [page, requestedPage, onPage]);
+  const revealTarget = reveal ? tunnels.find((item) => item.tunnel.id === reveal.id) : undefined;
   useEffect(() => {
+    // Until the saved tunnel shows, keep its id selected rather than falling back to the first row.
+    if (reveal) return;
     if ((selected?.tunnel.id ?? null) !== selectedId) onSelect(selected?.tunnel.id ?? null);
-  }, [selectedId, selected, onSelect]);
+  }, [selectedId, selected, onSelect, reveal]);
+  useEffect(() => {
+    if (!reveal || !revealTarget) return;
+    if (!visible.some((item) => item.tunnel.id === reveal.id)) {
+      // Hidden by the search or the page: widen the list, then this runs again with it shown.
+      const searchHides = !!query && !matchesSearch(revealTarget, query) && !!onQuery;
+      const pageHides = filterTunnels([revealTarget], { query: "", view, group }).length === 0;
+      if (searchHides) onQuery("");
+      if (pageHides) onPage("all");
+      if (!searchHides && !pageHides) onRevealed?.();
+      return;
+    }
+    onSelect(reveal.id);
+    setSpotlight({ id: reveal.id, flash: reveal.created });
+    onRevealed?.();
+  }, [reveal, revealTarget, visible, query, view, group, onQuery, onPage, onSelect, onRevealed]);
+  useEffect(() => {
+    // The overview may never report it, such as after a failed refresh.
+    if (!reveal) return;
+    const timer = window.setTimeout(() => onRevealed?.(), 5000);
+    return () => clearTimeout(timer);
+  }, [reveal, onRevealed]);
+  useEffect(() => {
+    if (!spotlight) return;
+    const timer = window.setTimeout(() => setSpotlight(null), 2400);
+    return () => clearTimeout(timer);
+  }, [spotlight]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
@@ -279,6 +323,7 @@ export function TunnelsScreen({
                 key={item.tunnel.id}
                 view={item}
                 selected={selected?.tunnel.id === item.tunnel.id}
+                spotlight={spotlight?.id === item.tunnel.id ? spotlight : undefined}
                 profileNames={profileNames}
                 groupNames={groupNames}
                 hideGroup={group}
@@ -312,6 +357,7 @@ export function TunnelsScreen({
             onToggle={() => toggle(selected)}
             run={run}
             onSave={() => setSaving(selected)}
+            remote={remote}
           />
         )}
       </div>
@@ -396,11 +442,12 @@ function Empty({
     return (
       <div className="empty">
         <h1>{group.name} has no tunnels</h1>
-        <p className="muted">Choose the tunnels this group should start and stop together.</p>
+        <p className="muted">Choose the tunnels this group should start and stop together, or create one in it.</p>
         <div className="actions">
           <button className="primary" onClick={() => onNavigate("groups", group.id)}>
             Choose tunnels
           </button>
+          <button onClick={() => onNavigate("editor")}>New tunnel</button>
         </div>
       </div>
     );
@@ -534,6 +581,7 @@ function GroupChips({ labels }: { labels: string[] }) {
 function TunnelRow({
   view,
   selected,
+  spotlight,
   profileNames,
   groupNames,
   hideGroup,
@@ -555,6 +603,8 @@ function TunnelRow({
 }: {
   view: TunnelView;
   selected: boolean;
+  /** Just saved: scroll here, and mark the row when it is new. */
+  spotlight?: { flash: boolean };
   profileNames: Map<string, string>;
   groupNames: Map<string, string>;
   /** The group whose page this is: its chip would only repeat the heading. */
@@ -586,10 +636,17 @@ function TunnelRow({
   const groupLabels = (view.tunnel.groups ?? [])
     .filter((group) => group !== hideGroup)
     .map((group) => groupNames.get(group) ?? group);
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!spotlight) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    card.current?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+  }, [spotlight]);
   return (
     <article
+      ref={card}
       role="listitem"
-      className={`tunnel-card ${active ? "tunnel-card-active" : ""} ${selected ? "tunnel-card-selected" : ""} ${expanded || error ? "tunnel-card-with-children" : ""} ${error ? "tunnel-card-with-error" : ""}`}
+      className={`tunnel-card ${active ? "tunnel-card-active" : ""} ${selected ? "tunnel-card-selected" : ""} ${spotlight?.flash ? "tunnel-card-new" : ""} ${expanded || error ? "tunnel-card-with-children" : ""} ${error ? "tunnel-card-with-error" : ""}`}
     >
       <div className="tunnel-row" onClick={onSelect}>
         {forwards.length > 0 ? (
@@ -749,6 +806,7 @@ function Detail({
   onToggle,
   run,
   onSave,
+  remote,
 }: {
   view: TunnelView;
   profileNames: Map<string, string>;
@@ -759,6 +817,8 @@ function Detail({
   onToggle: () => void;
   run: (operation: Promise<unknown>) => void;
   onSave: () => void;
+  /** The tunnel runs on another machine: its folders are not on this one. */
+  remote: boolean;
 }) {
   const [logs, setLogs] = useState<{ seq: number; line: string }[]>([]);
   type LogSize = "normal" | "sidebar" | "window";
@@ -830,14 +890,44 @@ function Detail({
     };
   }, [view.tunnel.id]);
   const origin = tunnelOrigin(view);
-  // What identifies the tunnel first; process details last.
-  const facts = [
-    { key: origin.label, value: origin.value },
+  const dir = view.tunnel.type === "command" ? view.tunnel.command?.dir?.trim() : "";
+  // What identifies the tunnel first; process details last. Long values (folders, group lists) get a row each.
+  const facts: { key: string; value: ReactNode; full?: boolean; action?: ReactNode }[] = [
+    {
+      key: origin.label,
+      value: origin.value,
+      full: view.tunnel.type === "command",
+      action: dir && (
+        <button
+          className="icon-button fact-action"
+          aria-label={`Open ${dir} in ${FOLDER_APP}`}
+          title={remote ? ONLY_LOCAL_TITLE : `Open in ${FOLDER_APP}`}
+          disabled={remote}
+          onClick={() => run(Service.OpenFolder(dir))}
+        >
+          <OpenFolderGlyph />
+        </button>
+      ),
+    },
+    {
+      key: "Groups",
+      value: view.tunnel.groups?.length ? (
+        <span className="detail-groups">
+          {view.tunnel.groups.map((id) => (
+            <span className="group-chip" key={id}>
+              {groupNames.get(id) ?? id}
+            </span>
+          ))}
+        </span>
+      ) : (
+        "None"
+      ),
+      full: true,
+    },
     {
       key: "Profile",
       value: view.tunnel.profile ? (profileNames.get(view.tunnel.profile) ?? view.tunnel.profile) : "None",
     },
-    { key: "Groups", value: view.tunnel.groups?.map((id) => groupNames.get(id) ?? id).join(", ") || "None" },
     { key: "Auto-reconnect", value: view.tunnel.reconnect ? "On" : "Off" },
     {
       key: "Uptime",
@@ -881,9 +971,13 @@ function Detail({
               disabled={!!pending || view.status.state === "keyring_unavailable"}
               aria-busy={!!pending}
             >
+              {pending ? <span className="spinner" aria-hidden="true" /> : active ? <StopGlyph /> : <PlayGlyph />}
               {pending === "start" ? "Starting…" : pending === "stop" ? "Stopping…" : active ? "Stop" : "Start"}
             </button>
-            <button onClick={() => onNavigate("editor", `edit:${view.tunnel.id}`)}>Edit</button>
+            <button onClick={() => onNavigate("editor", `edit:${view.tunnel.id}`)}>
+              <EditGlyph />
+              Edit
+            </button>
           </div>
         </div>
         <span className={`state-pill state-pill-${view.status.state}`}>
@@ -897,24 +991,23 @@ function Detail({
       {view.status.error && <p className="error-text">{view.status.error}</p>}
       {view.status.state === "running" && view.status.address && <DetailAddress address={view.status.address} />}
       <section className="detail-section">
-        <div className="section-line">
-          <span className="field-label">Command</span>
-          <button
-            className="icon-button copy-button"
-            aria-label="Copy command"
-            title="Copy command"
-            onClick={() => navigator.clipboard.writeText(view.preview)}
-          >
-            <CopyGlyph />
-          </button>
-        </div>
-        <pre className="command mono command-dark">{view.preview}</pre>
+        <span className="field-label">Command</span>
+        <CodeBlock text={view.preview}>{view.preview}</CodeBlock>
       </section>
       <dl className="detail-facts">
         {facts.map((fact) => (
-          <div key={fact.key}>
+          <div key={fact.key} className={fact.full ? "detail-fact-full" : undefined}>
             <dt>{fact.key}</dt>
-            <dd className={fact.key === "Tool" || fact.key === "PID" ? "mono" : ""}>{fact.value}</dd>
+            <dd className={fact.key === "Tool" || fact.key === "PID" ? "mono" : ""}>
+              {fact.action ? (
+                <span className="fact-line">
+                  <span>{fact.value}</span>
+                  {fact.action}
+                </span>
+              ) : (
+                fact.value
+              )}
+            </dd>
           </div>
         ))}
       </dl>
@@ -1011,12 +1104,27 @@ function Detail({
         <pre className="log mono">{logText ? <AnsiText>{logText}</AnsiText> : "No output yet."}</pre>
       </section>
       <div className="detail-actions">
-        <button onClick={() => onNavigate("editor", `duplicate:${view.tunnel.id}`)}>Duplicate</button>
-        {view.status.stale && <button onClick={() => run(Service.Restart(view.tunnel.id))}>Restart</button>}
+        <button onClick={() => onNavigate("editor", `duplicate:${view.tunnel.id}`)}>
+          <DuplicateGlyph />
+          Duplicate
+        </button>
+        {view.status.stale && (
+          <button onClick={() => run(Service.Restart(view.tunnel.id))}>
+            <RestartGlyph />
+            Restart
+          </button>
+        )}
       </div>
     </aside>
   );
 }
+
+/** What the OS calls the app that opens folders. */
+const FOLDER_APP = navigator.platform.startsWith("Mac")
+  ? "Finder"
+  : navigator.platform.startsWith("Win")
+    ? "Explorer"
+    : "file manager";
 
 const TYPE_LABELS: Record<string, string> = {
   ssh: "SSH",

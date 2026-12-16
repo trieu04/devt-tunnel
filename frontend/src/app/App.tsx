@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer, useState } from "react";
 import { Service, onNavigation, onSettingsChanged } from "../api";
 import { parseSettingsParam } from "../lib/binaries";
 import { ConfirmDialog } from "../ConfirmDialog";
@@ -7,7 +7,7 @@ import { PromptDialog } from "../PromptDialog";
 import { EditorScreen } from "../screens/EditorScreen";
 import { SettingsScreen } from "../screens/SettingsScreen";
 import { TunnelsScreen } from "../screens/TunnelsScreen";
-import type { ListPage } from "../lib/filter";
+import { pageGroup, type ListPage } from "../lib/filter";
 import { useOverview } from "../useOverview";
 import { useContexts } from "../useContexts";
 import { AppHeader } from "./AppHeader";
@@ -16,7 +16,12 @@ import { StatusBar } from "./StatusBar";
 import { quitDescription } from "./remote";
 import { shortcutAction } from "./shortcuts";
 
-type Navigation = { screen: "tunnels" | "editor" | "profiles" | "groups" | "settings"; param?: string };
+type Navigation = {
+  screen: "tunnels" | "editor" | "profiles" | "groups" | "settings";
+  param?: string;
+  /** For the editor: the group page it was opened from, which a new tunnel joins. */
+  group?: string;
+};
 
 export function App() {
   const { overview, refresh } = useOverview();
@@ -24,6 +29,9 @@ export function App() {
   const approvalQueue = useApprovals();
   const [nav, navigate] = useReducer((_state: Navigation, next: Navigation) => next, { screen: "tunnels" });
   const [selected, setSelected] = useState<string | null>(null);
+  // A tunnel just saved from the editor: the list scrolls to it, and marks it when it is new.
+  const [reveal, setReveal] = useState<{ id: string; created: boolean } | null>(null);
+  const clearReveal = useCallback(() => setReveal(null), []);
   const [listPage, setListPage] = useState<ListPage>("all");
   const [query, setQuery] = useState("");
   const [update, setUpdate] = useState<{ available: boolean; latest: string; url: string } | null>(null);
@@ -39,12 +47,16 @@ export function App() {
       })
       .catch(() => Service.Quit());
   };
-  const open = (screen: string, param = "") => {
+  const go = (screen: string, param = "", group?: string) => {
     if (screen === "tunnels" && param.startsWith("select:")) setSelected(param.slice(7));
-    navigate({ screen: screen as Navigation["screen"], param });
+    navigate({ screen: screen as Navigation["screen"], param, group });
   };
+  /** In-app navigation: a new tunnel started from a group page belongs to that group. */
+  const open = (screen: string, param = "") =>
+    go(screen, param, nav.screen === "tunnels" ? (pageGroup(listPage) ?? undefined) : undefined);
 
-  useEffect(() => onNavigation((event) => open(event.data.screen, event.data.param)), []);
+  // From the tray or Quick Launch, the main window's current page says nothing about intent.
+  useEffect(() => onNavigation((event) => go(event.data.screen, event.data.param)), []);
   useEffect(() => {
     const check = () => {
       Service.CheckForUpdate(false)
@@ -77,7 +89,7 @@ export function App() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [overview, selected, refresh, nav.screen]);
+  }, [overview, selected, refresh, nav.screen, listPage]);
 
   if (!overview || !contexts) return <div className="loading">Loading devt-tunnel…</div>;
   const blocked = ["connecting", "prompting", "reconnecting"].includes(contexts.state as string);
@@ -118,6 +130,9 @@ export function App() {
           page={listPage}
           onPage={setListPage}
           query={query}
+          onQuery={setQuery}
+          reveal={reveal}
+          onRevealed={clearReveal}
           remote={remote}
           activeContext={contexts.active}
         />
@@ -125,13 +140,18 @@ export function App() {
       {nav.screen === "editor" && (
         <EditorScreen
           source={nav.param}
+          group={nav.group}
+          remote={remote}
           profiles={overview.profiles ?? []}
           groups={overview.groups ?? []}
           tunnels={(overview.tunnels ?? []).map((view) => ({ id: view.tunnel.id, name: view.tunnel.name }))}
           onNavigate={open}
           onDirtyChange={setEditorDirty}
-          onDone={(id) => {
-            if (id) setSelected(id);
+          onDone={(id, created) => {
+            if (id) {
+              setSelected(id);
+              setReveal({ id, created: !!created });
+            }
             refresh();
             open("tunnels");
           }}

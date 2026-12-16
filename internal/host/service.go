@@ -811,6 +811,55 @@ func (s *Service) PickExecutable(tool string) (string, error) {
 	return dialog.PromptForSingleSelection()
 }
 
+// PickDirectory shows a native folder dialog, opened at start when that folder
+// exists, and returns the chosen path, or "" when the person cancels.
+func (s *Service) PickDirectory(title, start string) (string, error) {
+	if s.host == nil || s.host.app == nil {
+		return "", errors.New("file dialogs are unavailable")
+	}
+	dialog := s.host.app.Dialog.OpenFile().
+		CanChooseFiles(false).CanChooseDirectories(true).CanCreateDirectories(true).
+		SetTitle(title).ResolvesAliases(true)
+	if dir := expandHome(strings.TrimSpace(start)); dir != "" {
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			dialog.SetDirectory(dir)
+		}
+	}
+	return dialog.PromptForSingleSelection()
+}
+
+// OpenFolder opens a folder, such as a command's working directory, in the
+// app the OS uses for folders: Finder, Explorer or the desktop's file manager.
+func (s *Service) OpenFolder(path string) error {
+	if s.host == nil || s.host.app == nil {
+		return errors.New("opening folders is unavailable")
+	}
+	dir := expandHome(strings.TrimSpace(path))
+	if !filepath.IsAbs(dir) {
+		return fmt.Errorf("cannot open %q: not an absolute folder path", path)
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		return fmt.Errorf("cannot open %s: %w", path, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("cannot open %s: not a folder", path)
+	}
+	return s.host.app.Env.OpenFileManager(filepath.Clean(dir), false)
+}
+
+// expandHome turns a leading ~ into the home directory, as a shell would.
+func expandHome(path string) string {
+	if path != "~" && !strings.HasPrefix(path, "~/") && !strings.HasPrefix(path, `~\`) {
+		return path
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return path
+	}
+	return filepath.Join(home, path[1:])
+}
+
 func (s *Service) ListSecrets() []api.SecretView {
 	secrets, err := call[[]api.SecretView](s, "secret.list", api.Empty{})
 	if err != nil {
