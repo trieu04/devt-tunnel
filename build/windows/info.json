@@ -1,12 +1,12 @@
 {
 	"fixed": {
-		"file_version": "1.4.1",
-		"product_version": "1.4.1"
+		"file_version": "1.4.2",
+		"product_version": "1.4.2"
 	},
 	"info": {
 		"0409": {
-			"FileVersion": "1.4.1",
-			"ProductVersion": "1.4.1",
+			"FileVersion": "1.4.2",
+			"ProductVersion": "1.4.2",
 			"CompanyName": "trieu04",
 			"FileDescription": "GUI app to manage tunnels and launch commands",
 			"LegalCopyright": "(c) 2026 trieu04",
