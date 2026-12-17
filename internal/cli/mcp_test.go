@@ -155,7 +155,7 @@ func TestMCPServeStdoutPurity(t *testing.T) {
 	for _, jsonFlag := range []bool{false, true} {
 		t.Run(map[bool]string{false: "normal", true: "json-flag"}[jsonFlag], func(t *testing.T) {
 			t.Setenv("DTT_SOCKET", filepath.Join(t.TempDir(), "absent.sock"))
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			serverIn, clientOut := io.Pipe()
 			clientIn, serverOut := io.Pipe()

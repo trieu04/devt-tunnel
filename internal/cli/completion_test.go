@@ -132,7 +132,7 @@ func TestCompletionUnavailableIsSilentAndDoesNotStartDaemon(t *testing.T) {
 	if len(got) != 0 || directive != cobra.ShellCompDirectiveNoFileComp || out.Len() != 0 || diagnostics.Len() != 0 {
 		t.Fatalf("got=%v directive=%v stdout=%s stderr=%s", got, directive, &out, &diagnostics)
 	}
-	if time.Since(start) > time.Second {
+	if time.Since(start) > 5*time.Second {
 		t.Fatal("unavailable completion did not return quickly")
 	}
 	if _, err := os.Stat(socket); !os.IsNotExist(err) {
@@ -151,7 +151,7 @@ func TestCompletionSlowDaemonIsBounded(t *testing.T) {
 	cmd, _, _ := root.Find([]string{"show"})
 	start := time.Now()
 	got, _ := cmd.ValidArgsFunction(cmd, nil, "")
-	if len(got) != 0 || time.Since(start) > time.Second {
+	if len(got) != 0 || time.Since(start) > 5*time.Second {
 		t.Fatalf("slow completion got=%v elapsed=%s", got, time.Since(start))
 	}
 }

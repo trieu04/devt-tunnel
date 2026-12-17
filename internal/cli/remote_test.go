@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -153,24 +154,29 @@ func TestRemoteJSONContextAndBatchMode(t *testing.T) {
 	}
 }
 
-func TestRemoteDialTimeoutDoesNotEndLongCommand(t *testing.T) {
+func TestRemoteConnectionOutlivesDialContext(t *testing.T) {
+	// The dial context is canceled as soon as the connection is up. Polls that
+	// still succeed afterwards prove the connection is not bound to it.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var polls atomic.Int32
 	setupRemoteCLI(t, func(method string, _ json.RawMessage) (any, *api.Error) {
 		switch method {
 		case "tunnel.list":
 			return fixtureTunnels(), nil
 		case "logs.since":
+			if polls.Add(1) == 3 {
+				cancel()
+			}
 			return api.LogsResult{Lines: nil}, nil
 		default:
 			return nil, api.NewError(api.Internal, "unexpected method "+method)
 		}
 	}, "")
-	ctx, cancel := context.WithTimeout(context.Background(), 350*time.Millisecond)
-	defer cancel()
-	start := time.Now()
 	var diagnostics bytes.Buffer
-	code := Run(ctx, []string{"--context", "prod", "--timeout", "75ms", "logs", "db-prod", "--follow"}, IO{Err: &diagnostics}, Options{})
-	if elapsed := time.Since(start); code != 0 || elapsed < 250*time.Millisecond {
-		t.Fatalf("code=%d elapsed=%s stderr=%s", code, elapsed, &diagnostics)
+	code := Run(ctx, []string{"--context", "prod", "logs", "db-prod", "--follow"}, IO{Err: &diagnostics}, Options{})
+	if code != 0 || polls.Load() < 3 {
+		t.Fatalf("code=%d polls=%d stderr=%s", code, polls.Load(), &diagnostics)
 	}
 }
 

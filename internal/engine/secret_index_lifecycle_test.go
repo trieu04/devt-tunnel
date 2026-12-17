@@ -66,7 +66,7 @@ func shutdownWithoutWaitingForIndex(t *testing.T, e *Engine, release chan struct
 	go func() { e.Shutdown(); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		close(release)
 		t.Fatal("shutdown waited for secret index I/O")
 	}

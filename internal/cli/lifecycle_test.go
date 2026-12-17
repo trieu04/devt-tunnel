@@ -261,7 +261,7 @@ func TestLifecyclePendingPromptDoesNotHang(t *testing.T) {
 					return nil, api.NewError(api.Internal, "should not wait or answer: "+method)
 				}
 			})
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			code, out, diagnostics := lifecycleRun(ctx, verb, "db-prod", "--no-input", "--json")
 			if code != 4 || ctx.Err() != nil || out != "" || !strings.Contains(diagnostics, `"hint":"devt-tunnel prompts"`) {
@@ -402,7 +402,7 @@ func TestLifecyclePromptArrivesDuringWait(t *testing.T) {
 			return nil, api.NewError(api.Internal, "unexpected "+method)
 		}
 	})
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	done := make(chan string, 1)
 	go func() {
@@ -449,7 +449,7 @@ func TestLifecycleWaitTimeout(t *testing.T) {
 			return nil, api.NewError(api.Internal, "unexpected "+method)
 		}
 	})
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if code, out, diagnostics := lifecycleRun(ctx, "wait", "db-prod", "--timeout", "30ms", "--json"); code != 6 || out != "" || !strings.Contains(diagnostics, `"code":"timeout"`) || ctx.Err() != nil {
 		t.Fatalf("code=%d stdout=%s stderr=%s ctx=%v", code, out, diagnostics, ctx.Err())

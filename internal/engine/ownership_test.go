@@ -103,7 +103,7 @@ func openTestTunnel(t *testing.T, e *Engine, a api.Actor, s string) {
 }
 func readyOwned(t *testing.T, e *Engine, id string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if _, err := e.WaitReady(ctx, id); err != nil {
 		t.Fatal(err)
@@ -397,7 +397,7 @@ func TestEphemeralRemovedOnStopAndFailure(t *testing.T) {
 			p := receive(t, r.processes)
 			if failure {
 				p.once.Do(func() { p.exit <- errors.New("unexpected exit") })
-				deadline := time.After(5 * time.Second)
+				deadline := time.After(30 * time.Second)
 				ticker := time.NewTicker(time.Millisecond)
 				defer ticker.Stop()
 				for e.known(result.ID) {

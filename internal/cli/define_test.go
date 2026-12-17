@@ -107,7 +107,7 @@ func defineDaemon(t *testing.T, prepare ...func(*engine.Options)) *engine.Engine
 			if err != nil && err != net.ErrClosed {
 				t.Errorf("serve: %v", err)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Error("control server did not stop")
 		}
 	})

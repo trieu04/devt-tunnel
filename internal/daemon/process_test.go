@@ -26,7 +26,7 @@ var oldFixture string
 
 func TestMain(m *testing.M) {
 	if binary := os.Getenv("DTT_CLIENT_PROCESS_HELPER"); binary != "" {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		c, err := client.Ensure(ctx, client.EnsureOptions{Socket: os.Getenv("DTT_SOCKET"), Info: info, DaemonPath: binary})
 		if err == nil {
@@ -126,7 +126,7 @@ func (s sandbox) startBinary(t *testing.T, binary, idle string) *process {
 	p := &process{cmd: cmd, done: make(chan error, 1)}
 	go func() { p.done <- cmd.Wait(); close(p.done) }()
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if c, err := client.DialManagement(ctx, s.socket, info); err == nil {
 			c.Call(ctx, api.DaemonShutdown, api.ShutdownParams{}, nil)
@@ -144,7 +144,7 @@ func (s sandbox) startBinary(t *testing.T, binary, idle string) *process {
 
 func (s sandbox) dial(t *testing.T) *client.Client {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	for {
 		c, err := client.Dial(ctx, s.socket, info)
@@ -161,7 +161,7 @@ func (s sandbox) dial(t *testing.T) *client.Client {
 }
 func call(t *testing.T, c *client.Client, method string, params, result any) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := c.Call(ctx, method, params, result); err != nil {
 		t.Fatalf("%s: %v", method, err)
@@ -174,7 +174,7 @@ func awaitExit(t *testing.T, p *process) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("daemon did not exit")
 	}
 }
@@ -199,7 +199,7 @@ func TestTunnelSurvivesDisconnectAndShutdownStopsTree(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		// The shell creates child.pid before writing it, so an empty read means
 		// "not yet", not "missing". Allow for slow starts under parallel load.
-		for deadline := time.Now().Add(10 * time.Second); childPID == 0 && time.Now().Before(deadline); {
+		for deadline := time.Now().Add(30 * time.Second); childPID == 0 && time.Now().Before(deadline); {
 			if data, err := os.ReadFile(filepath.Join(s.root, "child.pid")); err == nil {
 				fmt.Sscanf(string(data), "%d", &childPID)
 			}
@@ -230,7 +230,7 @@ func TestSecondDaemonAndConcurrentEnsure(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := 0; i < count; i++ {
 		wg.Go(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			c, err := client.Ensure(ctx, client.EnsureOptions{Socket: s.socket, Info: info, DaemonPath: fixture})
 			if err != nil {
@@ -264,7 +264,7 @@ func TestSecondDaemonAndConcurrentEnsure(t *testing.T) {
 	}
 	defer keeper.Close()
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if c, err := client.DialManagement(ctx, s.socket, info); err == nil {
 			defer c.Close()
@@ -281,12 +281,12 @@ func TestSecondDaemonAndConcurrentEnsure(t *testing.T) {
 
 func TestIdleExitAndActiveTunnel(t *testing.T) {
 	s := isolated(t)
-	p := s.start(t, "250ms")
+	p := s.start(t, idleExit.String())
 	c := s.dial(t)
 	c.Close()
 	awaitExit(t, p)
 	s.save(t)
-	p = s.start(t, "250ms")
+	p = s.start(t, idleExit.String())
 	c = s.dial(t)
 	call(t, c, "tunnel.start", api.IDParams{ID: "sleep"}, nil)
 	call(t, c, "tunnel.waitReady", api.IDParams{ID: "sleep"}, nil)
@@ -294,7 +294,7 @@ func TestIdleExitAndActiveTunnel(t *testing.T) {
 	select {
 	case <-p.done:
 		t.Fatal("active daemon exited")
-	case <-time.After(700 * time.Millisecond):
+	case <-time.After(idleExit + time.Second):
 	}
 	c = s.dial(t)
 	call(t, c, "tunnel.stop", api.IDParams{ID: "sleep"}, nil)
@@ -328,7 +328,7 @@ func TestDaemonOutlivesClientProcess(t *testing.T) {
 	s := isolated(t)
 	s.save(t)
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if c, err := client.DialManagement(ctx, s.socket, info); err == nil {
 			defer c.Close()
@@ -367,7 +367,7 @@ func TestEnsureUpgradesIdleBuildAndKeepsActiveBuild(t *testing.T) {
 		t.Fatalf("old fixture has version %q", c.Hello().DaemonVersion)
 	}
 	c.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var clients []*client.Client
 	for i := 0; i < 3; i++ {

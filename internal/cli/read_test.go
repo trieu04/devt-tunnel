@@ -230,7 +230,7 @@ func TestLogsFollowAndCancel(t *testing.T) {
 	go func() {
 		done <- Run(ctx, []string{"logs", "db-prod", "-f", "-n", "1", "--no-daemon-start"}, IO{Out: &out, Err: &diagnostics}, Options{Version: "test"})
 	}()
-	watchdog := time.NewTimer(5 * time.Second)
+	watchdog := time.NewTimer(30 * time.Second)
 	defer watchdog.Stop()
 	select {
 	case <-pollStarted:
@@ -267,7 +267,7 @@ func TestLogsFollowRequestTimeout(t *testing.T) {
 		<-release
 		return api.LogsResult{Sequence: 1}, nil
 	})
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var out bytes.Buffer
 	var a *app

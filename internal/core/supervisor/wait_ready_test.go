@@ -61,7 +61,7 @@ func TestWaitReadyMissingSecretPreservesRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.SecretsChanged()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if st, err := m.WaitReady(ctx, "n"); err != nil || st.State != StateRunning {
 		t.Fatalf("retried readiness = %#v, %v", st, err)
@@ -79,7 +79,7 @@ func TestWaitReadyDuringStart(t *testing.T) {
 				t.Fatal(err)
 			}
 			p := r.proc(t, 0)
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			result := make(chan error, 1)
 			go func() { _, err := m.WaitReady(ctx, "a"); result <- err }()
@@ -106,7 +106,7 @@ func TestWaitReadyDuringStart(t *testing.T) {
 				} else if !errors.Is(err, want) {
 					t.Fatalf("error = %v, want %v", err, want)
 				}
-			case <-time.After(5 * time.Second):
+			case <-time.After(30 * time.Second):
 				t.Fatal("wait did not complete")
 			}
 			m.mu.Lock()

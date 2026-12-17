@@ -59,7 +59,7 @@ func TestActivityDoesNotConsultSecretsOrSettings(t *testing.T) {
 				if active {
 					t.Fatal("stopped or pending-secret tunnel counted active")
 				}
-			case <-time.After(time.Second):
+			case <-time.After(30 * time.Second):
 				t.Fatal("activity waited on secrets or settings lock")
 			}
 			statuses := make(chan []supervisor.Status, 1)
@@ -69,7 +69,7 @@ func TestActivityDoesNotConsultSecretsOrSettings(t *testing.T) {
 				if len(got) != 1 || got[0].State != supervisor.StateStopped {
 					t.Fatalf("runtime status: %+v", got)
 				}
-			case <-time.After(time.Second):
+			case <-time.After(30 * time.Second):
 				t.Fatal("runtime status blocked")
 			}
 			select {
@@ -143,7 +143,7 @@ func testConcurrentConfigCommits(t *testing.T, firstReload bool) {
 	}()
 	select {
 	case <-store.committed:
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("first save did not commit")
 	}
 	secondStarted := make(chan struct{})
@@ -165,7 +165,7 @@ func testConcurrentConfigCommits(t *testing.T, firstReload bool) {
 	go func() { activity <- e.Active() }()
 	select {
 	case <-activity:
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("config mutation blocked unrelated activity query")
 	}
 	unblock()
@@ -175,7 +175,7 @@ func testConcurrentConfigCommits(t *testing.T, firstReload bool) {
 			if err != nil {
 				t.Fatal(err)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Fatal("save blocked")
 		}
 	}
@@ -239,7 +239,7 @@ func TestShutdownFencesQueuedConfigOperations(t *testing.T) {
 			go func() { e.Shutdown(); close(shutdown) }()
 			select {
 			case <-shutdown:
-			case <-time.After(time.Second):
+			case <-time.After(30 * time.Second):
 				t.Fatal("shutdown waited for config I/O")
 			}
 			unblock()

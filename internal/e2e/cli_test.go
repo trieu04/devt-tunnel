@@ -95,7 +95,7 @@ func TestCLISSHLifecycleAndPrompts(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = c.Close() })
 	t.Cleanup(func() {
-		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		cleanup, stop := context.WithTimeout(context.Background(), 30*time.Second)
 		defer stop()
 		_ = c.Call(cleanup, api.DaemonShutdown, api.ShutdownParams{}, nil)
 	})
@@ -118,7 +118,7 @@ func TestCLISSHLifecycleAndPrompts(t *testing.T) {
 	address := fmt.Sprintf("127.0.0.1:%d", local)
 	verifyAndStop := func(t *testing.T) {
 		t.Helper()
-		if got, err := echoThrough(address); err != nil || got != "ping" {
+		if got, err := echoThroughRetry(address); err != nil || got != "ping" {
 			t.Fatalf("forward=%q error=%v", got, err)
 		}
 		if code, out, diagnostics := invoke("", "start", "t"); code != 0 || strings.TrimSpace(out) != address {

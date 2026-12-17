@@ -53,7 +53,7 @@ func TestSettingsIOCannotHoldLifecycle(t *testing.T) {
 			go func() { cancel(); close(unsubscribed) }()
 			select {
 			case <-unsubscribed:
-			case <-time.After(time.Second):
+			case <-time.After(30 * time.Second):
 				t.Fatal("unsubscribe waited for settings write")
 			}
 			queued := make(chan error, 1)
@@ -62,7 +62,7 @@ func TestSettingsIOCannotHoldLifecycle(t *testing.T) {
 			go func() { e.Shutdown(); close(shutdown) }()
 			select {
 			case <-shutdown:
-			case <-time.After(time.Second):
+			case <-time.After(30 * time.Second):
 				t.Fatal("shutdown waited for settings write")
 			}
 			unblock()

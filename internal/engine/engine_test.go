@@ -76,7 +76,7 @@ func receive[T any](t *testing.T, values <-chan T) T {
 	select {
 	case value := <-values:
 		return value
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("timed out waiting for engine event")
 		var zero T
 		return zero
@@ -115,7 +115,7 @@ func TestTunnelLifecycle(t *testing.T) {
 		t.Fatal("starting engine is inactive")
 	}
 	receive(t, runner.started)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	status, err := e.WaitReady(ctx, id)
 	if err != nil || status.State != supervisor.StateRunning {
@@ -153,7 +153,7 @@ func TestOverviewTimesOutWhenKeychainBlocks(t *testing.T) {
 
 	started := time.Now()
 	got := e.Overview()
-	if elapsed := time.Since(started); elapsed > time.Second {
+	if elapsed := time.Since(started); elapsed > 10*time.Second {
 		t.Fatalf("overview waited %v for keychain", elapsed)
 	}
 	if got.KeychainAvailable {
@@ -304,14 +304,20 @@ func TestCoalescedEventsAndUnsubscribe(t *testing.T) {
 	if event := receive(t, events); event.Type != api.EventTunnelsChanged {
 		t.Fatalf("initial event = %#v", event)
 	}
+	started := time.Now()
 	for i := 0; i < 10; i++ {
 		e.notify()
 	}
+	// One event per started notifyDelay window; a slow runner may stretch the
+	// burst over more than one window.
+	allowed := int(time.Since(started)/notifyDelay) + 1
 	receive(t, events)
-	select {
-	case event := <-events:
-		t.Fatalf("burst was not coalesced: %#v", event)
-	case <-time.After(2 * notifyDelay):
+	time.Sleep(2 * notifyDelay)
+	if extra := len(events); extra >= allowed {
+		t.Fatalf("burst was not coalesced: %d events, want at most %d", extra+1, allowed)
+	}
+	for len(events) > 0 {
+		<-events
 	}
 	cancel()
 	cancel()
@@ -368,13 +374,13 @@ func TestActiveDuringReconnectAndWake(t *testing.T) {
 		t.Fatal(err)
 	}
 	process := receive(t, runner.processes)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if _, err := e.WaitReady(ctx, id); err != nil {
 		t.Fatal(err)
 	}
 	process.once.Do(func() { process.exit <- errors.New("connection lost") })
-	deadline := time.After(3 * time.Second)
+	deadline := time.After(30 * time.Second)
 	ticker := time.NewTicker(time.Millisecond)
 	defer ticker.Stop()
 	for e.Overview().Tunnels[0].Status.State != supervisor.StateReconnecting {

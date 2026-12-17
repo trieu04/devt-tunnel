@@ -119,7 +119,7 @@ func TestAutoPortRetriesForwardFailureAtMostThreeTimes(t *testing.T) {
 					}
 				}
 			} else {
-				deadline := time.After(5 * time.Second)
+				deadline := time.After(30 * time.Second)
 				ticker := time.NewTicker(time.Millisecond)
 				defer ticker.Stop()
 				for e.known(result.ID) {

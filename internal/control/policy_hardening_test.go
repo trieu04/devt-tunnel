@@ -373,7 +373,7 @@ func TestMCPPrintableClientNameAuditsMutations(t *testing.T) {
 		t.Fatalf("printable name broke audit: %+v", batch)
 	}
 	for _, name := range []string{"bad\nname", "bad\x00name", "bad\x1bname", "bad‮name", strings.Repeat("x", 257)} {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		c, err := client.Dial(ctx, socket, api.ClientInfo{Kind: "mcp", Name: name})
 		cancel()
 		if err == nil {

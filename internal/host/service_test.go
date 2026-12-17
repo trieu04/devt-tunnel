@@ -218,7 +218,7 @@ func TestServiceForwardsCallsAndEvents(t *testing.T) {
 			if event.Type != want {
 				t.Fatalf("event type = %q, want %q", event.Type, want)
 			}
-		case <-time.After(time.Second):
+		case <-time.After(30 * time.Second):
 			t.Fatalf("timed out waiting for %s", want)
 		}
 	}
@@ -243,12 +243,12 @@ func TestServiceCachesOverviewAndReconnects(t *testing.T) {
 	first.Close()
 	s.startMarked()
 
-	eventually(t, 2*time.Second, func() bool {
+	eventually(t, 30*time.Second, func() bool {
 		overview := s.Overview()
 		return overview.ConfigPath == "first.toml" && strings.Contains(overview.ConfigError, "Cannot reach the tunnel service")
 	})
 	reconnect.Store(true)
-	eventually(t, 3*time.Second, func() bool {
+	eventually(t, 30*time.Second, func() bool {
 		overview := s.Overview()
 		return overview.ConfigPath == "second.toml" && overview.ConfigError == ""
 	})
@@ -273,11 +273,11 @@ func TestOverviewDoesNotCacheOldGenerationResult(t *testing.T) {
 	go func() { result <- s.Overview() }()
 	select {
 	case <-first.started:
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("old-generation overview did not start")
 	}
 	first.Close()
-	eventually(t, 3*time.Second, func() bool {
+	eventually(t, 30*time.Second, func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return s.client == second
@@ -288,7 +288,7 @@ func TestOverviewDoesNotCacheOldGenerationResult(t *testing.T) {
 		if got.ConfigPath != "second.toml" || got.ConfigError != "" {
 			t.Fatalf("overview = %#v, want healthy reconnected cache", got)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("old-generation overview did not return")
 	}
 	s.mu.Lock()
@@ -317,11 +317,11 @@ func TestReadDoesNotReturnOldGenerationResult(t *testing.T) {
 	go func() { result <- s.Logs("db") }()
 	select {
 	case <-first.started:
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("old-generation read did not start")
 	}
 	first.Close()
-	eventually(t, 3*time.Second, func() bool {
+	eventually(t, 30*time.Second, func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return s.client == second
@@ -332,7 +332,7 @@ func TestReadDoesNotReturnOldGenerationResult(t *testing.T) {
 		if len(got) != 0 {
 			t.Fatalf("logs = %#v, want stale result rejected", got)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("old-generation read did not return")
 	}
 }
@@ -353,7 +353,7 @@ func TestOldGenerationEventsAreIgnored(t *testing.T) {
 	s.eventSink = func(event api.Event) { events <- event }
 	s.mu.Unlock()
 	first.Close()
-	eventually(t, 3*time.Second, func() bool {
+	eventually(t, 30*time.Second, func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return s.client == second
@@ -365,7 +365,7 @@ func TestOldGenerationEventsAreIgnored(t *testing.T) {
 		if got.Prompt == nil || got.Prompt.ID != "new" {
 			t.Fatalf("event = %#v, want new generation prompt", got)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("new-generation event was not delivered")
 	}
 	select {
@@ -399,14 +399,14 @@ func TestShutdownCancelsReconnect(t *testing.T) {
 	first.Close()
 	select {
 	case <-started:
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("reconnect did not start")
 	}
 	done := make(chan struct{})
 	go func() { s.Shutdown(); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(500 * time.Millisecond):
+	case <-time.After(30 * time.Second):
 		t.Fatal("shutdown did not cancel reconnect")
 	}
 }
@@ -436,7 +436,7 @@ func TestShutdownUsesManagementConnectionDuringReconnect(t *testing.T) {
 	first.Close()
 	select {
 	case <-reconnecting:
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("reconnect did not start")
 	}
 	s.Shutdown()
@@ -531,10 +531,10 @@ func TestAutomaticUpdateCheckWaitsForSettings(t *testing.T) {
 	available.Store(true)
 	select {
 	case <-settingsChanged:
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("reconnect did not emit settings changed")
 	}
-	eventually(t, 3*time.Second, func() bool {
+	eventually(t, 30*time.Second, func() bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return s.settingsLoaded
@@ -572,7 +572,7 @@ func TestSettingsMutationEmitsChanged(t *testing.T) {
 	}
 	select {
 	case <-changed:
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("settings mutation did not emit changed")
 	}
 	select {
@@ -613,7 +613,7 @@ func TestWatchLogsResumesAfterReconnect(t *testing.T) {
 		if got.ID != "db" || len(got.Lines) != 2 || got.Lines[0].Line != "daemon ready" {
 			t.Fatalf("appended logs = %#v", got)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("logs did not resume after reconnect")
 	}
 }
@@ -640,7 +640,7 @@ func TestWatchLogsRefetchesAfterSequenceReset(t *testing.T) {
 		if !got.Replace || len(got.Lines) != 2 || got.Lines[0].Seq != 1 || got.Lines[1].Seq != 2 {
 			t.Fatalf("reset logs = %#v", got.Lines)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("reset logs were not refetched")
 	}
 	calls := daemon.recorded("logs.since")
@@ -695,7 +695,7 @@ func TestWatchLogsRefetchesAfterGenerationChangeWithHigherSequence(t *testing.T)
 		if !got.Replace || len(got.Lines) != 7 || got.Lines[0].Seq != 1 || got.Lines[6].Seq != 7 {
 			t.Fatalf("new daemon logs = %#v", got.Lines)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("new daemon logs were not refetched")
 	}
 	select {

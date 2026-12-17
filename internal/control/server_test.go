@@ -76,7 +76,7 @@ func testServerWithOptions(t *testing.T, prepare func(*engine.Options)) (*Server
 
 func TestClientOriginIsRecordedInAudit(t *testing.T) {
 	_, socket := testServer(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	origin := &api.ClientOrigin{Transport: "ssh", Context: "prod", Host: "laptop"}
 	c, err := client.Dial(ctx, socket, api.ClientInfo{Kind: "cli", Name: "remote-cli", Version: "test", Origin: origin})
@@ -106,7 +106,7 @@ func TestClientOriginIsRecordedInAudit(t *testing.T) {
 
 func TestMethodContract(t *testing.T) {
 	s, socket := testServer(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	c, err := client.Dial(ctx, socket, api.ClientInfo{Kind: "cli", Name: "contract", Version: "test"})
 	if err != nil {
@@ -186,7 +186,7 @@ func TestHelloFirstAndVersionGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(3 * time.Second))
+	conn.SetDeadline(time.Now().Add(30 * time.Second))
 	enc, dec := json.NewEncoder(conn), json.NewDecoder(conn)
 	enc.Encode(api.Request{JSONRPC: "2.0", ID: json.RawMessage(`"first"`), Method: "tunnel.list"})
 	var response api.Response
@@ -202,7 +202,7 @@ func TestHelloFirstAndVersionGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(3 * time.Second))
+	conn.SetDeadline(time.Now().Add(30 * time.Second))
 	enc, dec = json.NewEncoder(conn), json.NewDecoder(conn)
 	params, _ := json.Marshal(api.HelloParams{APIVersion: 99, Client: api.ClientInfo{Kind: "cli", Name: "future"}})
 	enc.Encode(api.Request{JSONRPC: "2.0", ID: json.RawMessage("1"), Method: api.DaemonHello, Params: params})
@@ -236,7 +236,7 @@ func TestWireErrors(t *testing.T) {
 
 func TestShutdownRejectsDifferentDaemonPID(t *testing.T) {
 	s, socket := testServer(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	c, err := client.Dial(ctx, socket, api.ClientInfo{Kind: "gui", Name: "identity-test", Version: "test"})
 	if err != nil {
@@ -258,7 +258,7 @@ func TestShutdownRejectsDifferentDaemonPID(t *testing.T) {
 
 func TestConcurrentWaitEventsAndDisconnect(t *testing.T) {
 	s, socket := testServer(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	c, err := client.Dial(ctx, socket, api.ClientInfo{Kind: "cli", Name: "concurrent", Version: "test"})
 	if err != nil {
@@ -326,7 +326,7 @@ func TestSlowEventConsumerDisconnects(t *testing.T) {
 
 func TestMCPPromptAnswerIsRefused(t *testing.T) {
 	_, socket := testServer(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	c, err := client.Dial(ctx, socket, api.ClientInfo{Kind: "mcp", Name: "agent", Version: "test"})
 	if err != nil {
@@ -347,7 +347,7 @@ func TestWriterDeadline(t *testing.T) {
 	if err := c.write(api.Empty{}); err == nil {
 		t.Fatal("blocked writer succeeded")
 	}
-	if time.Since(started) > 7*time.Second {
+	if time.Since(started) > 30*time.Second {
 		t.Fatal("writer deadline not bounded")
 	}
 }

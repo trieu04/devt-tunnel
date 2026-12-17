@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -342,38 +343,74 @@ func TestOpenRequestStrictDecodeAndUnsafeSmuggling(t *testing.T) {
 
 func TestDisabledAgentStopsExistingEventSubscription(t *testing.T) {
 	_, socket, _ := policyServer(t, settings.StrictAgent(), nil)
-	mcp := dialClient(t, socket, "mcp", "subscribed-agent", "")
 	person := dialClient(t, socket, "gui", "person", "")
-	agentEvents, personEvents := make(chan api.Event, 8), make(chan api.Event, 8)
-	mcp.Events(func(event api.Event) {
-		select {
-		case agentEvents <- event:
-		default:
-		}
-	})
+	personEvents := make(chan api.Event, 8)
 	person.Events(func(event api.Event) {
 		select {
 		case personEvents <- event:
 		default:
 		}
 	})
-	policyOK(t, mcp, api.EventsSubscribe, api.Empty{}, nil)
 	policyOK(t, person, api.EventsSubscribe, api.Empty{}, nil)
+
+	// The agent uses a raw connection: events and responses share one ordered
+	// stream, so a response marks exactly which events were sent before it.
+	conn, err := net.Dial("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.SetDeadline(time.Now().Add(30 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	enc, dec := json.NewEncoder(conn), json.NewDecoder(conn)
+	// agentCall returns the events that arrived before the response.
+	agentCall := func(id, method string, params any) (events []string) {
+		t.Helper()
+		raw, err := json.Marshal(params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := enc.Encode(api.Request{JSONRPC: "2.0", ID: json.RawMessage(id), Method: method, Params: raw}); err != nil {
+			t.Fatal(err)
+		}
+		for {
+			var message struct {
+				api.Response
+				Method string `json:"method"`
+			}
+			if err := dec.Decode(&message); err != nil {
+				t.Fatalf("%s: %v", method, err)
+			}
+			if message.Method != "" {
+				events = append(events, message.Method)
+				continue
+			}
+			if message.Error != nil || string(message.ID) != id {
+				t.Fatalf("%s: unexpected response %+v", method, message.Response)
+			}
+			return events
+		}
+	}
+	agentCall("1", api.DaemonHello, api.HelloParams{APIVersion: api.Version, Client: api.ClientInfo{Kind: "mcp", Name: "subscribed-agent"}})
+	agentCall("2", api.EventsSubscribe, api.Empty{})
 	policy := settings.StrictAgent()
 	policy.Enabled = false
 	policyOK(t, person, "settings.setAgent", api.AgentSettingsParams{Agent: policy}, nil)
+	// Engine startup also emits tunnels.changed, and the agent may legitimately
+	// receive it while still enabled. Only events after this response are leaks.
+	agentCall("3", api.DaemonStatusMethod, api.Empty{})
 	policyOK(t, person, "tunnel.setFavorite", api.FavoriteParams{ID: "t", Favorite: true}, nil)
 	select {
 	case event := <-personEvents:
 		if event.Type != api.EventTunnelsChanged {
 			t.Fatalf("unexpected person event: %+v", event)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("disabling MCP incorrectly suppressed person events")
 	}
-	select {
-	case event := <-agentEvents:
-		t.Fatalf("disabled MCP retained live event access: %+v", event)
-	case <-time.After(100 * time.Millisecond):
+	time.Sleep(100 * time.Millisecond)
+	if leaked := agentCall("4", api.DaemonStatusMethod, api.Empty{}); len(leaked) != 0 {
+		t.Fatalf("disabled MCP retained live event access: %v", leaked)
 	}
 }
