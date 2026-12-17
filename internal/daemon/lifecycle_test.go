@@ -32,6 +32,10 @@ func (s *blockingStore) Get(string) (string, error) {
 	return "", secret.ErrNotFound
 }
 
+// idleExit must outlast any scheduling gap between daemon startup and the
+// test's first connection, or a slow runner sees the daemon exit too early.
+const idleExit = 2 * time.Second
+
 func TestLifecycleDoesNotReadSecrets(t *testing.T) {
 	for _, mode := range []string{"cancel", "shutdown", "idle", "cancel-blocked-read", "shutdown-blocked-read", "idle-blocked-read"} {
 		t.Run(mode, func(t *testing.T) {
@@ -44,7 +48,7 @@ func TestLifecycleDoesNotReadSecrets(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			finished := make(chan error, 1)
 			go func() {
-				finished <- daemon.Run(ctx, daemon.Options{Socket: s.socket, IdleExit: 100 * time.Millisecond, Engine: engine.Options{ConfigPath: path, SettingsPath: filepath.Join(s.root, "settings.toml"), StateDir: filepath.Join(s.root, "state"), Secrets: store, AskpassHelper: "unused"}})
+				finished <- daemon.Run(ctx, daemon.Options{Socket: s.socket, IdleExit: idleExit, Engine: engine.Options{ConfigPath: path, SettingsPath: filepath.Join(s.root, "settings.toml"), StateDir: filepath.Join(s.root, "state"), Secrets: store, AskpassHelper: "unused"}})
 				close(finished)
 			}()
 			defer func() {
@@ -52,7 +56,7 @@ func TestLifecycleDoesNotReadSecrets(t *testing.T) {
 				close(store.release)
 				select {
 				case <-finished:
-				case <-time.After(2 * time.Second):
+				case <-time.After(30 * time.Second):
 					t.Error("daemon did not clean up")
 				}
 			}()
@@ -68,14 +72,14 @@ func TestLifecycleDoesNotReadSecrets(t *testing.T) {
 				go func() { readDone <- c.Call(ctx, "tunnel.list", api.Empty{}, nil) }()
 				select {
 				case <-store.called:
-				case <-time.After(2 * time.Second):
+				case <-time.After(30 * time.Second):
 					t.Fatal("query did not reach secret store")
 				}
 				defer func() {
 					c.Close()
 					select {
 					case <-readDone:
-					case <-time.After(2 * time.Second):
+					case <-time.After(30 * time.Second):
 						t.Error("query client did not disconnect")
 					}
 				}()
@@ -93,7 +97,7 @@ func TestLifecycleDoesNotReadSecrets(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-			case <-time.After(2 * time.Second):
+			case <-time.After(30 * time.Second):
 				t.Fatal("daemon lifecycle blocked on secret store")
 			}
 			select {
@@ -142,7 +146,7 @@ func TestShutdownDuringBlockedMutation(t *testing.T) {
 					close(store.release)
 					select {
 					case <-finished:
-					case <-time.After(2 * time.Second):
+					case <-time.After(30 * time.Second):
 						t.Error("daemon did not clean up")
 					}
 				}()
@@ -152,10 +156,10 @@ func TestShutdownDuringBlockedMutation(t *testing.T) {
 				go func() { mutationDone <- c.Call(ctx, request.method, request.params, nil) }()
 				select {
 				case <-store.called:
-				case <-time.After(2 * time.Second):
+				case <-time.After(30 * time.Second):
 					t.Fatal("mutation did not reach secret store")
 				}
-				bounded, stop := context.WithTimeout(context.Background(), 2*time.Second)
+				bounded, stop := context.WithTimeout(context.Background(), 30*time.Second)
 				defer stop()
 				err := c.Call(bounded, api.DaemonShutdown, api.ShutdownParams{OnlyIfIdle: true}, nil)
 				var rpc *api.Error

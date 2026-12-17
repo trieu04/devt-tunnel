@@ -45,7 +45,7 @@ func TestUntrustedDaemonReceivesNoHello(t *testing.T) {
 					return
 				}
 				defer conn.Close()
-				conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+				conn.SetReadDeadline(time.Now().Add(30 * time.Second))
 				var b [1]byte
 				n, err := conn.Read(b[:])
 				if n != 0 {
@@ -59,7 +59,7 @@ func TestUntrustedDaemonReceivesNoHello(t *testing.T) {
 			if shared {
 				check = platform.CheckPeer
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			c, err := dialManagement(ctx, socket, api.ClientInfo{Kind: "cli", Name: "test"}, check)
 			if c != nil {

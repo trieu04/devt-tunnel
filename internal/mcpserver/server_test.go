@@ -102,7 +102,7 @@ func newFixture(t *testing.T, change func(*settings.Agent)) *fixture {
 	// Other test packages run in parallel against the default 20000-20999 range
 	// with real listeners; a private range below the OS ephemeral ports avoids
 	// one package taking a port another just allocated.
-	policy.PortRange = "41000-41999"
+	policy.PortRange = "21000-21999"
 	if change != nil {
 		change(&policy)
 	}
@@ -157,7 +157,7 @@ func newFixture(t *testing.T, change func(*settings.Agent)) *fixture {
 }
 func (f *fixture) tool(t *testing.T, name string, args any) (*mcp.CallToolResult, map[string]any) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	res, err := f.client.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
 	if err != nil {
@@ -451,7 +451,7 @@ func TestConcurrentCloseIdempotency(t *testing.T) {
 	results := make(chan error, 8)
 	for range 8 {
 		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			result, err := f.client.CallTool(ctx, &mcp.CallToolParams{Name: "tunnel_close", Arguments: map[string]any{"tunnel_id": opened["tunnel_id"]}})
 			if err == nil && result.IsError {

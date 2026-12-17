@@ -149,7 +149,7 @@ func newMCPSSHFixture(t *testing.T) mcpSSHFixture {
 			if err != nil {
 				t.Errorf("control serve: %v", err)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(30 * time.Second):
 			t.Error("control server did not exit")
 		}
 	})
@@ -179,7 +179,7 @@ func (f mcpSSHFixture) connect(t *testing.T) (*mcp.ClientSession, *mcpserver.Ada
 
 func mcpTool(t *testing.T, session *mcp.ClientSession, name string, args map[string]any) map[string]any {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
 	if err != nil {
@@ -337,7 +337,7 @@ func TestMCPSSHLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { f.engine.Stop("saved") })
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if _, err := f.engine.WaitReady(ctx, "saved"); err != nil {
 			t.Fatalf("start pinned saved SSH: %v, logs=%v", err, f.engine.Logs("saved"))

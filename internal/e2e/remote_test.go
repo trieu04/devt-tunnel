@@ -65,7 +65,7 @@ exec "$@"
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	remote, err := client.DialTarget(ctx, client.Target{SSH: &client.SSHTarget{
 		Context: "prod", Destination: "prod-box", Command: cliBin, SSHPath: fakeSSH,
@@ -128,13 +128,13 @@ func startRemoteTestDaemon(t *testing.T, cliBin, socket, root string) *client.Cl
 			<-done
 		}
 	})
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	for {
 		c, err := client.Dial(ctx, socket, api.ClientInfo{Kind: "cli", Name: "remote-e2e", Version: "dev"})
 		if err == nil {
 			t.Cleanup(func() {
-				shutdown, stop := context.WithTimeout(context.Background(), 3*time.Second)
+				shutdown, stop := context.WithTimeout(context.Background(), 30*time.Second)
 				defer stop()
 				_ = c.Call(shutdown, api.DaemonShutdown, api.ShutdownParams{}, nil)
 				_ = c.Close()

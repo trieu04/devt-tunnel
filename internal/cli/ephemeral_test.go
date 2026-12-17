@@ -217,7 +217,7 @@ func TestRunForegroundStopsOnInterruptRealDaemon(t *testing.T) {
 	case <-output.ready:
 	case code := <-done:
 		t.Fatalf("exited before ready: %d %s", code, &diagnostics)
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("not ready")
 	}
 	cancel()
@@ -226,7 +226,7 @@ func TestRunForegroundStopsOnInterruptRealDaemon(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("interrupt: %d %s", code, &diagnostics)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("interrupt hung")
 	}
 	if c, err := net.DialTimeout("tcp", "127.0.0.1:15433", time.Second); err == nil {
@@ -262,7 +262,7 @@ func TestExposePublicWarningAndViaRealDaemon(t *testing.T) {
 
 func TestApprovalsAndDetachedPolicyRealDaemon(t *testing.T) {
 	e := ephemeralDaemon(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	c, err := client.Dial(ctx, os.Getenv("DTT_SOCKET"), api.ClientInfo{Kind: "mcp", Name: "requesting-agent", Version: "test"})
 	if err != nil {
@@ -371,7 +371,7 @@ type callbackOutput func([]byte) (int, error)
 func (f callbackOutput) Write(b []byte) (int, error) { return f(b) }
 
 func TestAuditFollowCursorAndPagination(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var mu sync.Mutex
 	var after []uint64

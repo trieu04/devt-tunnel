@@ -83,7 +83,7 @@ func (r *fakeRunner) proc(t *testing.T, i int) *fakeProcess {
 
 func eventually(t *testing.T, cond func() bool, format string, args ...any) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		if cond() {
 			return

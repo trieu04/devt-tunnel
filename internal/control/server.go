@@ -138,6 +138,25 @@ func (c *connection) close() { c.cancel(); c.conn.Close() }
 func (c *connection) write(v any) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
+	return c.writeLocked(v)
+}
+
+// writeEvent checks agent access under the write lock, so once disabling agents
+// has returned, no event can follow a later response on an MCP connection.
+func (c *connection) writeEvent(event api.Event) error {
+	params, err := json.Marshal(event)
+	if err != nil {
+		return err
+	}
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	if c.client.Kind == "mcp" && !c.server.engine.AgentEnabled() {
+		return nil
+	}
+	return c.writeLocked(api.Request{JSONRPC: "2.0", Method: event.Type, Params: params})
+}
+
+func (c *connection) writeLocked(v any) error {
 	if err := c.conn.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		return err
 	}
@@ -218,11 +237,7 @@ func (c *connection) serve() {
 			case <-c.ctx.Done():
 				return
 			case event := <-c.events:
-				if c.client.Kind == "mcp" && !c.server.engine.AgentEnabled() {
-					continue
-				}
-				params, _ := json.Marshal(event)
-				if c.write(api.Request{JSONRPC: "2.0", Method: event.Type, Params: params}) != nil {
+				if c.writeEvent(event) != nil {
 					c.close()
 					return
 				}

@@ -37,7 +37,9 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go vet $PACKAGES
-      - run: go test -count=1 $PACKAGES
+      # -p 1: cli, engine, mcpserver and e2e tests open real listeners in fixed
+      # port ranges, so packages running side by side can take each other's ports.
+      - run: go test -count=1 -p 1 $PACKAGES
       - name: Regenerate CLI reference without drift
         if: runner.os == 'Linux'
         run: |

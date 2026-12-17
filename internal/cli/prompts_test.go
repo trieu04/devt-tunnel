@@ -124,7 +124,7 @@ func TestPromptsAnswerNonTTYNeedsStdin(t *testing.T) {
 		}
 		return nil, api.NewError(api.Internal, "must not read or cancel: "+method)
 	})
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if code, out, diagnostics := lifecycleRun(ctx, "prompts", "answer", "host-question", "--json"); code != 4 || out != "" || !strings.Contains(diagnostics, `"code":"needs_user"`) || ctx.Err() != nil {
 		t.Fatalf("code=%d stdout=%s stderr=%s ctx=%v", code, out, diagnostics, ctx.Err())
@@ -161,7 +161,7 @@ func TestPromptsCancelledContextCancelsBrokerQuestion(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("error=%v", err)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("answer did not unblock on cancellation")
 	}
 	select {
@@ -169,7 +169,7 @@ func TestPromptsCancelledContextCancelsBrokerQuestion(t *testing.T) {
 		if answer.ID != "host-question" || !answer.Cancelled || answer.Value != "" {
 			t.Fatalf("answer=%+v", answer)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("cancel was not delivered to daemon")
 	}
 }

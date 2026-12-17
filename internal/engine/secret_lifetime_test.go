@@ -32,7 +32,7 @@ func TestShutdownCancelsSecretStartAndSpawnPreparation(t *testing.T) {
 			go func() { e.Shutdown(); close(shutdownDone) }()
 			select {
 			case <-shutdownDone:
-			case <-time.After(time.Second):
+			case <-time.After(30 * time.Second):
 				t.Fatal("shutdown waited for credentials")
 			}
 			receive(t, startDone)

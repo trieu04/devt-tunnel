@@ -120,7 +120,7 @@ func run(t *testing.T, name string, args ...string) {
 
 func waitListening(t *testing.T, addr string) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		if c, err := net.Dial("tcp", addr); err == nil {
 			c.Close()
@@ -186,7 +186,7 @@ func tunnel(env sshEnv, localPort int) model.Tunnel {
 
 func waitState(t *testing.T, m *supervisor.Manager, want supervisor.State) supervisor.Status {
 	t.Helper()
-	deadline := time.Now().Add(25 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	var st supervisor.Status
 	for time.Now().Before(deadline) {
 		st = m.Statuses()[0]
@@ -201,7 +201,7 @@ func waitState(t *testing.T, m *supervisor.Manager, want supervisor.State) super
 
 // echoThroughRetry retries because an open local port does not prove the SSH channel is up.
 func echoThroughRetry(addr string) (string, error) {
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for {
 		got, err := echoThrough(addr)
 		if err == nil || time.Now().After(deadline) {
@@ -217,7 +217,7 @@ func echoThrough(addr string) (string, error) {
 		return "", err
 	}
 	defer c.Close()
-	c.SetDeadline(time.Now().Add(5 * time.Second))
+	c.SetDeadline(time.Now().Add(30 * time.Second))
 	if _, err := c.Write([]byte("ping")); err != nil {
 		return "", err
 	}

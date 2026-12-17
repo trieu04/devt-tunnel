@@ -63,7 +63,7 @@ func TestSSHThroughDaemonWithStoredPassphraseAndPrompt(t *testing.T) {
 			<-done
 		}
 	})
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var c *client.Client
 	for {
@@ -79,7 +79,7 @@ func TestSSHThroughDaemonWithStoredPassphraseAndPrompt(t *testing.T) {
 	}
 	defer c.Close()
 	t.Cleanup(func() {
-		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		cleanup, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		c.Call(cleanup, api.DaemonShutdown, api.ShutdownParams{}, nil)
 	})

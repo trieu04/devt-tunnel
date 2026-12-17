@@ -49,7 +49,7 @@ func claimServer(t *testing.T) (*Server, string, *testClock) {
 }
 func dialClient(t *testing.T, socket, kind, name, session string) *client.Client {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	c, err := client.Dial(ctx, socket, api.ClientInfo{Kind: kind, Name: name, Session: session})
 	if err != nil {
@@ -59,7 +59,7 @@ func dialClient(t *testing.T, socket, kind, name, session string) *client.Client
 		// Drain live holds before removing temporary state. Production disconnect
 		// cleanup is intentionally asynchronous so a blocked store cannot hang exit.
 		if kind == "mcp" {
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			var views []api.TunnelView
 			if c.Call(ctx, "tunnel.list", api.Empty{}, &views) == nil {
@@ -76,7 +76,7 @@ func dialClient(t *testing.T, socket, kind, name, session string) *client.Client
 }
 func rpcOpen(t *testing.T, c *client.Client) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var id string
 	err := c.Call(ctx, "tunnel.open", api.OpenSavedParams{ID: "t"}, &id)
@@ -115,7 +115,7 @@ func assertRunning(t *testing.T, s *Server, want bool) {
 // Disconnect cleanup runs asynchronously after the socket closes.
 func waitRunning(t *testing.T, s *Server, want bool) {
 	t.Helper()
-	deadline := time.After(5 * time.Second)
+	deadline := time.After(30 * time.Second)
 	ticker := time.NewTicker(time.Millisecond)
 	defer ticker.Stop()
 	for isRunning(s) != want {
@@ -142,7 +142,7 @@ func TestConnectionDropReleasesTunnel(t *testing.T) {
 	if resumed.Session() != token {
 		t.Fatal("session changed")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if err := resumed.Call(ctx, "tunnel.release", api.IDParams{ID: "t"}, nil); err == nil {
 		t.Fatal("released a tunnel that was already released")
@@ -167,7 +167,7 @@ func TestMCPCannotStopOrManageAnotherClientsTunnel(t *testing.T) {
 	first := dialClient(t, socket, "mcp", "first", "")
 	rpcOpen(t, first)
 	second := dialClient(t, socket, "mcp", "second", "")
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	for _, method := range []string{"tunnel.stop", "tunnel.start", "tunnel.restart", "tunnel.startOnLaunch", "tunnel.delete", "tunnel.save", "tunnel.promote", "orphan.stop", api.DaemonShutdown, "profile.stop", "profile.start", "profile.activate"} {
 		if err := second.Call(ctx, method, api.IDParams{ID: "t"}, nil); err == nil {

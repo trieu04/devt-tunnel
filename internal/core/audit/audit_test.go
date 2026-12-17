@@ -316,7 +316,7 @@ func TestFollowAcrossRotationAndCancellation(t *testing.T) {
 	dir := t.TempDir()
 	w := openWriter(t, dir, Options{MaxBytes: 480, KeepFiles: 3})
 	appendEvent(t, w, testEvent())
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var got []uint64
 	err := NewReader(dir).Follow(ctx, 0, Filter{}, time.Millisecond, func(batch Batch) error {

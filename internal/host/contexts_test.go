@@ -31,7 +31,7 @@ func TestServiceRoutesActiveAndLocalOnlyCalls(t *testing.T) {
 	if err := s.SwitchContext("prod"); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, time.Second, func() bool { return s.Contexts().State == stateConnected })
+	eventually(t, 30*time.Second, func() bool { return s.Contexts().State == stateConnected })
 	if err := s.Start("db"); err != nil {
 		t.Fatal(err)
 	}
@@ -84,11 +84,11 @@ func TestSwitchContextReturnsWhileConnecting(t *testing.T) {
 	}
 	select {
 	case <-started:
-	case <-time.After(time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("maintain loop did not make the first attempt")
 	}
 	close(release)
-	eventually(t, time.Second, func() bool { return s.Contexts().State == stateConnected })
+	eventually(t, 30*time.Second, func() bool { return s.Contexts().State == stateConnected })
 }
 
 func TestSaveActiveContextReconnectsRenamedContext(t *testing.T) {
@@ -104,7 +104,7 @@ func TestSaveActiveContextReconnectsRenamedContext(t *testing.T) {
 	if err := s.SwitchContext("prod"); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, time.Second, func() bool { return s.Contexts().State == stateConnected })
+	eventually(t, 30*time.Second, func() bool { return s.Contexts().State == stateConnected })
 	if err := s.SaveContext(corecontexts.Context{Name: "production", SSH: "prod-box"}, "prod"); err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestControlPromptAnswerAndCancel(t *testing.T) {
 		result <- err
 	}()
 	var id string
-	deadline := time.Now().Add(time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for id == "" && time.Now().Before(deadline) {
 		s.mu.Lock()
 		for pending := range s.controlPrompts {

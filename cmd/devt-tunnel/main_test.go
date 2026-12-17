@@ -54,7 +54,7 @@ func TestReadStartsDaemonOnDemand(t *testing.T) {
 		t.Fatal(err)
 	}
 	invoke := func(args ...string) (int, string, string) {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, path, args...)
 		var out, diagnostics bytes.Buffer

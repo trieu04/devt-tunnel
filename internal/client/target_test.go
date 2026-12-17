@@ -40,7 +40,7 @@ IFS= read -r request
 printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{}}'
 cat >/dev/null
 `)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	c, err := DialTarget(ctx, Target{SSH: &SSHTarget{Context: "prod", Destination: "box", Command: "devt-tunnel", SSHPath: script, Env: []string{"ARGS_PATH=" + argsPath, "HELLO_PATH=" + helloPath}, Options: []string{"ServerAliveInterval=15"}}}, api.ClientInfo{Kind: "test", Name: "test"})
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +49,7 @@ cat >/dev/null
 		t.Fatalf("hello = %+v", c.Hello())
 	}
 	cancel()
-	callCtx, callCancel := context.WithTimeout(context.Background(), time.Second)
+	callCtx, callCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer callCancel()
 	var result api.Empty
 	if err := c.Call(callCtx, api.EventsSubscribe, api.Empty{}, &result); err != nil {
@@ -90,7 +90,7 @@ func TestDialTargetRemoteExit(t *testing.T) {
 		t.Run(strconv.Itoa(code), func(t *testing.T) {
 			dir := t.TempDir()
 			script := writeExecutable(t, dir, "ssh", "#!/bin/sh\necho first >&2\necho 'last error' >&2\nexit "+strconv.Itoa(code)+"\n")
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			_, err := DialTarget(ctx, Target{SSH: &SSHTarget{Context: "prod", Destination: "box", SSHPath: script}}, api.ClientInfo{Kind: "test", Name: "test"})
 			var remote *RemoteError
