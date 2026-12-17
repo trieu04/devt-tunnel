@@ -13,6 +13,7 @@ import { relativeTime } from "./settings/parts";
 import { ConfigFilesSettings } from "./settings/ConfigFilesSettings";
 import { GeneralSettings } from "./settings/GeneralSettings";
 import { ShortcutsSettings } from "./settings/ShortcutsSettings";
+import { EditGlyph, EyeGlyph, EyeOffGlyph, PasteGlyph, TrashGlyph } from "../parts";
 
 type Page = "mcp" | "general" | "contexts" | "vault" | "profiles" | "groups" | "ssh" | "binaries" | "shortcuts";
 
@@ -245,6 +246,7 @@ function Vault({ overview, remote }: { overview: Overview; remote: boolean }) {
                 <td className="vault-actions">
                   {item.state !== "present" ? (
                     <button className="danger" onClick={() => edit(item)}>
+                      <PasteGlyph />
                       Paste token
                     </button>
                   ) : (
@@ -260,13 +262,18 @@ function Vault({ overview, remote }: { overview: Overview; remote: boolean }) {
                                   .catch((reason) => setError(String(reason)))
                           }
                         >
+                          {revealed[item.name] ? <EyeOffGlyph /> : <EyeGlyph />}
                           {revealed[item.name] ? "Hide" : "Reveal"}
                         </button>
                       )}
-                      <button onClick={() => edit(item)}>Replace</button>
+                      <button onClick={() => edit(item)}>
+                        <EditGlyph />
+                        Replace
+                      </button>
                     </>
                   )}
                   <button className="row-delete" aria-label={`Delete ${item.name}`} onClick={() => setDeleting(item)}>
+                    <TrashGlyph />
                     Delete
                   </button>
                 </td>

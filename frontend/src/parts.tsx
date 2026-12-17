@@ -443,3 +443,114 @@ export function CodeBlock({ text, dim, children }: { text: string; dim?: boolean
     </div>
   );
 }
+
+/** Two arcs chasing each other: fetch the latest state again. */
+export function RefreshGlyph() {
+  return <LineGlyph d="M20 11a8 8 0 0 0-14.5-4.5M4 4v3h3M4 13a8 8 0 0 0 14.5 4.5M20 20v-3h-3" />;
+}
+
+/** A curved arrow back: return to the previous or default value. */
+export function UndoGlyph() {
+  return <LineGlyph d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3" />;
+}
+
+export function ChevronLeftGlyph() {
+  return <LineGlyph d="m15 6-6 6 6 6" />;
+}
+
+/** A box with an arrow leaving it: opens in the browser or another app. */
+export function ExternalGlyph() {
+  return <LineGlyph d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" />;
+}
+
+/** An arrow into a bar: send this endpoint over to the local machine. */
+export function ForwardGlyph() {
+  return <LineGlyph d="M4 12h12M11 7l5 5-5 5M20 5v14" />;
+}
+
+export function EyeGlyph() {
+  return <LineGlyph d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" />;
+}
+
+export function EyeOffGlyph() {
+  return (
+    <LineGlyph d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.2 3.2M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" />
+  );
+}
+
+/** A clipboard: take a value from what was copied elsewhere. */
+export function PasteGlyph() {
+  return <LineGlyph d="M9 4h6v3H9zM9 5H5v16h14V5h-4" />;
+}
+
+/** A circle struck through: empty the list. */
+export function ClearGlyph() {
+  return <LineGlyph d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8" />;
+}
+
+/** A pulse line: probe that the other end answers. */
+export function PulseGlyph() {
+  return <LineGlyph d="M3 12h4l3-7 4 14 3-7h4" />;
+}
+
+/** Arrows both ways: make another one the active one. */
+export function SwitchGlyph() {
+  return <LineGlyph d="M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7" />;
+}
+
+export function LockGlyph() {
+  return <LineGlyph d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4" />;
+}
+
+/** A prompt: something run from the shell. */
+export function TerminalGlyph() {
+  return <LineGlyph d="m5 7 5 5-5 5M12 18h7" />;
+}
+
+export function KeyboardGlyph() {
+  return <LineGlyph d="M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10" />;
+}
+
+/** A ring with a dot: start capturing keys. */
+export function RecordGlyph() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+    >
+      <circle cx="12" cy="12" r="8" />
+      <circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** Lines of a form: fill the fields from a pasted command. */
+export function FormGlyph() {
+  return <LineGlyph d="M4 6h16M4 12h16M4 18h10" />;
+}
+
+export function InfoGlyph() {
+  return <LineGlyph d="M12 10.5v7M12 6.5v.01" />;
+}
+
+export function StarGlyph({ filled }: { filled: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill={filled ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinejoin="round"
+    >
+      <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z" />
+    </svg>
+  );
+}

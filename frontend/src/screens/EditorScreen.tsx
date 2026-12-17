@@ -9,7 +9,17 @@ import { DownloadControl } from "../DownloadControl";
 import { onToolDownloaded } from "../downloads";
 import { binariesParam, missingToolFromFinding } from "../lib/binaries";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { CloseGlyph, CodeBlock, FolderGlyph, PlayGlyph, SaveGlyph } from "../parts";
+import {
+  CheckGlyph,
+  CloseGlyph,
+  CodeBlock,
+  FolderGlyph,
+  FormGlyph,
+  PlayGlyph,
+  PlusGlyph,
+  SaveGlyph,
+  TrashGlyph,
+} from "../parts";
 import { CloudflaredFields } from "./editor/CloudflaredFields";
 import { SecretOption, Field, ShowAllErrors, Toggle } from "./editor/controls";
 import { NewGroupDialog } from "./editor/NewGroupDialog";
@@ -323,6 +333,7 @@ export function EditorScreen({
                   placeholder="ssh -N -L 8080:localhost:80 server1"
                 />
                 <button className="outline-strong" onClick={parse} disabled={!paste.trim()}>
+                  <FormGlyph />
                   Fill form
                 </button>
               </div>
@@ -432,6 +443,7 @@ export function EditorScreen({
                   <p className="muted">This removes the definition but keeps referenced secrets in the Vault.</p>
                 </div>
                 <button className="danger" onClick={() => setDeleteOpen(true)}>
+                  <TrashGlyph />
                   Delete “{draft.name}”
                 </button>
               </section>
@@ -479,13 +491,14 @@ export function EditorScreen({
                           })
                         }
                       >
-                        {pressed ? "✓ " : "+ "}
+                        {pressed ? <CheckGlyph /> : <PlusGlyph />}
                         {group.name}
                       </button>
                     );
                   })}
                   <button className="add-dashed" onClick={() => setNewGroupOpen(true)}>
-                    + New group
+                    <PlusGlyph />
+                    New group
                   </button>
                 </div>
               </div>

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Overview, Service } from "../../api";
 import { localOnlyProps } from "../../app/remote";
-import { copyText, errorText, PageIntro, SettingRow, SettingsSection, StatusPill, useFlash } from "./parts";
+import { PageIntro, SettingRow, SettingsSection, StatusPill, copyText, errorText, useFlash } from "./parts";
+import { CopyGlyph, OpenFolderGlyph, RefreshGlyph } from "../../parts";
 
 type Hosts = { configPath: string; hosts: { alias: string; source: string }[] | null; warnings: string[] | null };
 
@@ -87,12 +88,15 @@ export function ConfigFilesSettings({ overview, remote }: { overview: Overview; 
             {...localOnlyProps(remote)}
             onClick={() => Service.RevealConfig().catch((reason) => setError(errorText(reason)))}
           >
+            <OpenFolderGlyph />
             Show in folder
           </button>
           <button disabled={!overview.configPath} onClick={() => void copy(overview.configPath, flashDefinitions)}>
+            <CopyGlyph />
             Copy path
           </button>
           <button className="outline-strong" disabled={busy !== ""} onClick={() => void reloadDefinitions()}>
+            <RefreshGlyph />
             {busy === "definitions" ? "Reloading…" : "Reload"}
           </button>
           {definitionsFlash && (
@@ -135,9 +139,11 @@ export function ConfigFilesSettings({ overview, remote }: { overview: Overview; 
           stacked
         >
           <button disabled={!hosts?.configPath} onClick={() => hosts && void copy(hosts.configPath, flashHosts)}>
+            <CopyGlyph />
             Copy path
           </button>
           <button className="outline-strong" disabled={busy !== ""} onClick={() => void reloadHosts()}>
+            <RefreshGlyph />
             {busy === "hosts" ? "Reloading…" : "Reload hosts"}
           </button>
           {hostsFlash && (

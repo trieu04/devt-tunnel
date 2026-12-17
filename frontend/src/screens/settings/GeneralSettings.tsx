@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
 import { onSettingsChanged, openURL, Overview, Service } from "../../api";
 import {
-  copyText,
-  errorText,
-  relativeTime,
   PageIntro,
   SettingRow,
   SettingsSection,
   StatusPill,
+  copyText,
+  errorText,
+  relativeTime,
   useFlash,
 } from "./parts";
+import { CopyGlyph, DownloadGlyph, KeyboardGlyph, LockGlyph, RefreshGlyph, TerminalGlyph } from "../../parts";
 
 type Update = { available: boolean; latest: string; url: string };
 type CLI = { supported: boolean; installed: boolean; link: string; onPath: boolean };
@@ -109,10 +110,12 @@ export function GeneralSettings({
           ) : null}
           {update?.available && (
             <button className="primary" onClick={() => void openURL(update.url)}>
+              <DownloadGlyph />
               Download
             </button>
           )}
           <button onClick={checkNow} disabled={checking}>
+            <RefreshGlyph />
             {checking ? "Checking…" : "Check now"}
           </button>
         </SettingRow>
@@ -159,11 +162,13 @@ export function GeneralSettings({
                     )
                   }
                 >
+                  <CopyGlyph />
                   {flash || "Copy path"}
                 </button>
               </>
             ) : (
               <button className="primary" disabled={installing} onClick={install}>
+                <TerminalGlyph />
                 {installing ? "Installing…" : "Install command"}
               </button>
             )}
@@ -177,7 +182,10 @@ export function GeneralSettings({
           description="Tunnels keep running while the tray icon is available. Use Stop all and quit from the tray or the app to end them."
         />
         <SettingRow title="Quick launch" description="Open the launcher from anywhere with the global shortcut.">
-          <button onClick={() => onOpen("shortcuts")}>Change shortcut</button>
+          <button onClick={() => onOpen("shortcuts")}>
+            <KeyboardGlyph />
+            Change shortcut
+          </button>
         </SettingRow>
       </SettingsSection>
 
@@ -193,7 +201,10 @@ export function GeneralSettings({
           <StatusPill tone={overview.keychainAvailable ? "ok" : "error"}>
             {overview.keychainAvailable ? overview.keychainName : "Unavailable"}
           </StatusPill>
-          <button onClick={() => onOpen("vault")}>Open vault</button>
+          <button onClick={() => onOpen("vault")}>
+            <LockGlyph />
+            Open vault
+          </button>
         </SettingRow>
       </SettingsSection>
     </div>

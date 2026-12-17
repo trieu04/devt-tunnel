@@ -3,6 +3,7 @@ import type { Agent } from "../../bindings/github.com/trieu04/devt-tunnel/intern
 import { onApprovalsChanged, onTunnelsChanged, Service } from "../api";
 import { ConfirmDialog } from "../ConfirmDialog";
 import type { MCPCall } from "../../bindings/github.com/trieu04/devt-tunnel/internal/host";
+import { ChevronGlyph, ChevronLeftGlyph, ClearGlyph, DownloadGlyph, RefreshGlyph, SaveGlyph } from "../parts";
 
 const lines = (value: string) =>
   value
@@ -150,6 +151,7 @@ export function McpSettings() {
         <div className="section-line">
           <h2>MCP policy</h2>
           <button type="button" disabled={busy} onClick={() => void loadPolicy()}>
+            <RefreshGlyph />
             Reload policy
           </button>
         </div>
@@ -239,6 +241,7 @@ export function McpSettings() {
             </fieldset>
             <div className="actions">
               <button type="submit" className="primary" disabled={busy}>
+                <SaveGlyph />
                 {busy ? "Saving…" : "Save policy"}
               </button>
               {saved && <span role="status">Policy saved</span>}
@@ -250,11 +253,16 @@ export function McpSettings() {
         <div className="section-line">
           <h2>MCP call history</h2>
           <div className="actions">
-            <button onClick={() => void loadHistory()}>Refresh</button>
+            <button onClick={() => void loadHistory()}>
+              <RefreshGlyph />
+              Refresh
+            </button>
             <button onClick={saveHistory} disabled={rows.length === 0}>
+              <DownloadGlyph />
               Save log
             </button>
             <button onClick={() => setClearOpen(true)} disabled={rows.length === 0}>
+              <ClearGlyph />
               Clear log
             </button>
           </div>
@@ -302,6 +310,7 @@ export function McpSettings() {
         {rows.length > HISTORY_PAGE_SIZE && (
           <div className="actions">
             <button onClick={() => setPage(current - 1)} disabled={current === 0}>
+              <ChevronLeftGlyph />
               Previous
             </button>
             <span role="status">
@@ -309,6 +318,7 @@ export function McpSettings() {
             </span>
             <button onClick={() => setPage(current + 1)} disabled={current >= pages - 1}>
               Next
+              <ChevronGlyph expanded={false} />
             </button>
           </div>
         )}

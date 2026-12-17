@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ForwardKind } from "../../../bindings/github.com/trieu04/devt-tunnel/internal/core/model/models";
 import type { Tunnel } from "../../../bindings/github.com/trieu04/devt-tunnel/internal/core/model/models";
 import { Service } from "../../api";
-import { ChevronGlyph, CopyGlyph, TrashGlyph } from "../../parts";
+import { ChevronGlyph, CopyGlyph, InfoGlyph, PlusGlyph, RefreshGlyph, TrashGlyph } from "../../parts";
 import { Field, SecretOption, SecretSelect } from "./controls";
 import { joinEndpoint, joinJumps, parseHostPort, splitEndpoint, splitJumps } from "./endpoints";
 
@@ -196,6 +196,7 @@ export function SSHFields({
               {hosts.length} host{hosts.length === 1 ? "" : "s"} from <span className="mono">{configPath}</span>
               <span>{". "}</span>
               <button type="button" className="inline-text-button" disabled={reloading} onClick={reloadHosts}>
+                <RefreshGlyph />
                 {reloading ? "Reloading…" : "Reload"}
               </button>
             </span>
@@ -299,13 +300,16 @@ export function SSHFields({
         </div>
         <div className="forward-actions">
           <button type="button" onClick={() => addForward(ForwardKind.ForwardLocal)}>
-            + -L local
+            <PlusGlyph />
+            -L local
           </button>
           <button type="button" onClick={() => addForward(ForwardKind.ForwardRemote)}>
-            + -R remote
+            <PlusGlyph />
+            -R remote
           </button>
           <button type="button" onClick={() => addForward(ForwardKind.ForwardDynamic)}>
-            + -D SOCKS
+            <PlusGlyph />
+            -D SOCKS
           </button>
         </div>
       </div>
@@ -424,7 +428,7 @@ function ForwardEditor({
         aria-expanded={showInfo}
         onClick={() => setShowInfo((visible) => !visible)}
       >
-        i
+        <InfoGlyph />
       </button>
       <Field label="Mode">
         <select
@@ -641,7 +645,8 @@ function JumpHosts({
           </datalist>
           <div className="jump-actions">
             <button type="button" className="add-dashed" disabled={direct} onClick={() => set([...hops, ""])}>
-              + Add jump host
+              <PlusGlyph />
+              Add jump host
             </button>
             {configJump && !hops.length && (
               <label className="check">

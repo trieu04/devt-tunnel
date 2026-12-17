@@ -11,6 +11,7 @@ import { commandSummary, fitCount } from "../lib/summary";
 import { ListPage, ViewFilter, filterTunnels, inGroup, isActive, matchesSearch, pageGroup } from "../lib/filter";
 import {
   ChevronGlyph,
+  CloseGlyph,
   CodeBlock,
   CopyGlyph,
   DiagonalCollapseGlyph,
@@ -19,13 +20,18 @@ import {
   DuplicateGlyph,
   EditGlyph,
   ExpandGlyph,
+  ExternalGlyph,
+  ForwardGlyph,
   HoverTip,
+  LockGlyph,
   MoreVerticalGlyph,
   OpenFolderGlyph,
+  PasteGlyph,
   PlayGlyph,
   PlusGlyph,
   RestartGlyph,
   SettingsGlyph,
+  StarGlyph,
   StateBadge,
   StopGlyph,
   TrashGlyph,
@@ -207,10 +213,11 @@ export function TunnelsScreen({
                   if (href) void openURL(href);
                 }}
               >
+                <ExternalGlyph />
                 Open
               </button>
               <button aria-label="Dismiss forwarded endpoint" onClick={() => setForwardToast(null)}>
-                ×
+                <CloseGlyph />
               </button>
             </span>
           </div>
@@ -220,7 +227,7 @@ export function TunnelsScreen({
           <div className="banner banner-error" role="alert">
             <span>{error}</span>
             <button aria-label="Dismiss error" onClick={() => setError("")}>
-              ×
+              <CloseGlyph />
             </button>
           </div>
         )}
@@ -301,7 +308,10 @@ export function TunnelsScreen({
                     Stop all
                   </button>
                 )}
-                <button onClick={() => onNavigate("groups", activeGroup.id)}>Edit group</button>
+                <button onClick={() => onNavigate("groups", activeGroup.id)}>
+                  <EditGlyph />
+                  Edit group
+                </button>
               </div>
             )}
           </div>
@@ -447,7 +457,10 @@ function Empty({
           <button className="primary" onClick={() => onNavigate("groups", group.id)}>
             Choose tunnels
           </button>
-          <button onClick={() => onNavigate("editor")}>New tunnel</button>
+          <button onClick={() => onNavigate("editor")}>
+            <PlusGlyph />
+            New tunnel
+          </button>
         </div>
       </div>
     );
@@ -476,6 +489,7 @@ function Empty({
       <div className="actions">
         {matchingHost && (
           <button className="primary" onClick={() => onNavigate("editor", `host:${matchingHost}`)}>
+            <PlusGlyph />
             Create from {matchingHost}
           </button>
         )}
@@ -483,9 +497,13 @@ function Empty({
           className={matchingHost ? "" : "primary"}
           onClick={() => onNavigate("editor", query ? `name:${query}` : "")}
         >
+          <PlusGlyph />
           {query ? `Create tunnel for “${query}”` : "New tunnel"}
         </button>
-        <button onClick={() => onNavigate("editor", "paste")}>Paste command</button>
+        <button onClick={() => onNavigate("editor", "paste")}>
+          <PasteGlyph />
+          Paste command
+        </button>
       </div>
     </div>
   );
@@ -677,7 +695,7 @@ function TunnelRow({
                   onFavorite();
                 }}
               >
-                {view.tunnel.favorite ? "★" : "☆"}
+                <StarGlyph filled={!!view.tunnel.favorite} />
               </button>
               <button className="name row-name" title={view.tunnel.name}>
                 {view.tunnel.name}
@@ -784,11 +802,20 @@ function TunnelRow({
         <div className="row-error" role="alert">
           <span>{error}</span>
           {view.status.state === "needs_token" ? (
-            <button onClick={onVault}>Add token in Vault</button>
+            <button onClick={onVault}>
+              <LockGlyph />
+              Add token in Vault
+            </button>
           ) : view.status.error ? (
-            <button onClick={onEdit}>Edit tunnel</button>
+            <button onClick={onEdit}>
+              <EditGlyph />
+              Edit tunnel
+            </button>
           ) : (
-            <button onClick={onDismissError}>Dismiss</button>
+            <button onClick={onDismissError}>
+              <CloseGlyph />
+              Dismiss
+            </button>
           )}
         </div>
       )}
@@ -1013,6 +1040,7 @@ function Detail({
       </dl>
       {(view.missingSecrets ?? []).map((name) => (
         <button key={name} onClick={() => onNavigate("settings", "vault")}>
+          <LockGlyph />
           Add {name} in Vault
         </button>
       ))}
@@ -1303,6 +1331,7 @@ function ForwardEndpoint({
           {contextName}: {label}
         </span>
         <button className="small-button" onClick={() => void onForward?.()}>
+          {forwarded ? <ExternalGlyph /> : <ForwardGlyph />}
           {forwarded ? "Open" : "Forward to Local"}
         </button>
       </span>

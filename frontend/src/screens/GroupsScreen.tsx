@@ -2,6 +2,7 @@ import type { Group } from "../../bindings/github.com/trieu04/devt-tunnel/intern
 import { Overview, Service } from "../api";
 import { isActive } from "../lib/filter";
 import { LeaveGuard, OrganizeScreen } from "./OrganizeScreen";
+import { PlayGlyph, StopGlyph } from "../parts";
 
 export function GroupsScreen({
   overview,
@@ -51,6 +52,7 @@ export function GroupsScreen({
             title={dirty ? "Save your changes first" : undefined}
             onClick={() => Service.StartGroup(draft.id).catch(fail).finally(refresh)}
           >
+            <PlayGlyph />
             Start all
           </button>
           <button
@@ -58,6 +60,7 @@ export function GroupsScreen({
             title={dirty ? "Save your changes first" : undefined}
             onClick={() => Service.StopGroup(draft.id).catch(fail).finally(refresh)}
           >
+            <StopGlyph />
             Stop all
           </button>
         </>

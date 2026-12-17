@@ -1,5 +1,6 @@
 import type { ContextsView } from "../../bindings/github.com/trieu04/devt-tunnel/internal/host/models";
 import { openURL, Service } from "../api";
+import { EditGlyph, ExternalGlyph, RestartGlyph } from "../parts";
 
 const installGuide = "https://github.com/trieu04/devt-tunnel#build-from-source";
 
@@ -31,9 +32,24 @@ export function ConnectionBanner({ view, onEdit }: { view: ContextsView; onEdit:
     <div className={`banner ${view.state === "unreachable" || view.state === "incompatible" ? "banner-error" : ""}`}>
       <span>{text}</span>
       <span className="actions">
-        {notFound && <button onClick={() => void openURL(installGuide)}>Install guide</button>}
-        {notFound && <button onClick={onEdit}>Edit command</button>}
-        {view.state === "unreachable" && <button onClick={() => void Service.SwitchContext(view.active)}>Retry</button>}
+        {notFound && (
+          <button onClick={() => void openURL(installGuide)}>
+            <ExternalGlyph />
+            Install guide
+          </button>
+        )}
+        {notFound && (
+          <button onClick={onEdit}>
+            <EditGlyph />
+            Edit command
+          </button>
+        )}
+        {view.state === "unreachable" && (
+          <button onClick={() => void Service.SwitchContext(view.active)}>
+            <RestartGlyph />
+            Retry
+          </button>
+        )}
       </span>
     </div>
   );

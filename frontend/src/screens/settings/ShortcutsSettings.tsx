@@ -8,7 +8,8 @@ import {
   SHORTCUT_GROUPS,
   SHORTCUTS,
 } from "../../app/shortcuts";
-import { errorText, PageIntro, SettingRow, SettingsSection, StatusPill, useFlash } from "./parts";
+import { PageIntro, SettingRow, SettingsSection, StatusPill, errorText, useFlash } from "./parts";
+import { PlayGlyph, RecordGlyph, UndoGlyph } from "../../parts";
 
 const isMac = () => navigator.platform.startsWith("Mac");
 
@@ -168,7 +169,10 @@ export function ShortcutsSettings({ overview }: { overview: Overview; remote: bo
                 <p className="muted">Save to start using it everywhere.</p>
               )}
               <div className="actions">
-                <button onClick={startRecording}>Record again</button>
+                <button onClick={startRecording}>
+                  <RecordGlyph />
+                  Record again
+                </button>
                 <span className="actions">
                   <button onClick={() => setCaptured("")}>Cancel</button>
                   <button
@@ -185,9 +189,11 @@ export function ShortcutsSettings({ overview }: { overview: Overview; remote: bo
             <div className="actions">
               <span className="actions">
                 <button className="primary" onClick={startRecording}>
+                  <RecordGlyph />
                   Record new shortcut
                 </button>
                 <button disabled={saving || current === fallback} onClick={() => void save("")}>
+                  <UndoGlyph />
                   Reset to default
                 </button>
               </span>
@@ -198,6 +204,7 @@ export function ShortcutsSettings({ overview }: { overview: Overview; remote: bo
                   </span>
                 )}
                 <button disabled={!registered} onClick={() => void Service.ShowQuickLaunch()}>
+                  <PlayGlyph />
                   Try it
                 </button>
               </span>

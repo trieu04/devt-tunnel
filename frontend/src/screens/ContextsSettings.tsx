@@ -6,6 +6,7 @@ import { ConfirmDialog } from "../ConfirmDialog";
 import { useContexts } from "../useContexts";
 import type { LeaveGuard } from "./OrganizeScreen";
 import { errorText, PageIntro, relativeTime, StatusPill } from "./settings/parts";
+import { PlusGlyph, PulseGlyph, SwitchGlyph, TrashGlyph } from "../parts";
 
 const emptyContext = (): Context => ({ name: "", description: "", ssh: "", command: "" });
 
@@ -183,7 +184,8 @@ export function ContextsSettings({ initial, leaveGuard }: { initial?: string; le
       <PageIntro
         actions={
           <button className="primary" onClick={() => leave(() => open(""))}>
-            + Add context
+            <PlusGlyph />
+            Add context
           </button>
         }
       >
@@ -200,6 +202,7 @@ export function ContextsSettings({ initial, leaveGuard }: { initial?: string; le
                 <StatusPill tone="info">Active</StatusPill>
               ) : (
                 <button className="small-button" disabled={busy === "switch"} onClick={() => void switchTo("local")}>
+                  <SwitchGlyph />
                   Switch
                 </button>
               )}
@@ -274,6 +277,7 @@ export function ContextsSettings({ initial, leaveGuard }: { initial?: string; le
                   title={dirty ? "Save your changes first" : undefined}
                   onClick={() => void switchTo(stored.name)}
                 >
+                  <SwitchGlyph />
                   {busy === "switch" ? "Switching…" : "Switch to this context"}
                 </button>
               )}
@@ -378,6 +382,7 @@ export function ContextsSettings({ initial, leaveGuard }: { initial?: string; le
                   disabled={busy !== ""}
                   onClick={() => setDeleting(stored.name)}
                 >
+                  <TrashGlyph />
                   Delete
                 </button>
               )}
@@ -389,6 +394,7 @@ export function ContextsSettings({ initial, leaveGuard }: { initial?: string; le
                 </button>
               )}
               <button type="button" disabled={invalid || busy !== ""} onClick={() => void test()}>
+                <PulseGlyph />
                 {busy === "test" ? "Testing…" : "Test connection"}
               </button>
               <button type="submit" className="primary" disabled={invalid || !dirty || busy !== ""}>

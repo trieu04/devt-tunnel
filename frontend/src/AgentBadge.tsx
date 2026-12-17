@@ -1,4 +1,5 @@
 import type { TunnelView } from "./api";
+import { SaveGlyph } from "./parts";
 
 export function formatTimeLeft(expiry: string | null | undefined, now: number): string {
   if (!expiry || !Number.isFinite(Date.parse(expiry))) return "Expiry unavailable";
@@ -40,6 +41,7 @@ export function EphemeralTag({ onSave }: { onSave?: () => void }) {
         <>
           {" "}
           <button className="small-button" onClick={onSave}>
+            <SaveGlyph />
             Save
           </button>
         </>

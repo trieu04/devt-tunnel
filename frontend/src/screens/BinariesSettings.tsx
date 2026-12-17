@@ -16,6 +16,7 @@ import {
   truncateMiddle,
   versionFromPath,
 } from "../lib/binaries";
+import { CheckGlyph, CopyGlyph, FolderGlyph, RestartGlyph } from "../parts";
 
 export function Binaries({ overview, focus, remote }: { overview: Overview; focus?: string; remote: boolean }) {
   const [tools, setTools] = useState<ToolInfo[]>([]);
@@ -234,6 +235,7 @@ function ToolCard({
             onChange={(event) => setCustomPath(event.target.value)}
           />
           <button {...localOnlyProps(remote)} onClick={() => void browse()}>
+            <FolderGlyph />
             Browse…
           </button>
           <button
@@ -241,6 +243,7 @@ function ToolCard({
             disabled={busy || !customPath.trim()}
             onClick={() => void select(customPath.trim())}
           >
+            <CheckGlyph />
             Use
           </button>
         </div>
@@ -260,6 +263,7 @@ function ToolCard({
               )
             }
           >
+            <RestartGlyph />
             Restart them
           </button>
         </p>
@@ -361,6 +365,7 @@ function MissingTool({
         <div className="address" key={command}>
           <code>{command}</code>
           <button aria-label={`Copy ${command}`} onClick={() => void navigator.clipboard.writeText(command)}>
+            <CopyGlyph />
             Copy
           </button>
         </div>
@@ -368,6 +373,7 @@ function MissingTool({
       <p className="muted">
         Already installed somewhere else?{" "}
         <button {...localOnlyProps(remote)} onClick={onBrowse}>
+          <FolderGlyph />
           Choose file…
         </button>
       </p>

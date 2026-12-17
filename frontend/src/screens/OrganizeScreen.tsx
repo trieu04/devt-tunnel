@@ -1,7 +1,7 @@
 import { MutableRefObject, ReactNode, useEffect, useState } from "react";
 import { TunnelView } from "../api";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { PlusGlyph } from "../parts";
+import { DuplicateGlyph, PlusGlyph, TrashGlyph } from "../parts";
 
 type Named = { id: string; name: string };
 
@@ -127,7 +127,12 @@ export function OrganizeScreen<T extends Named>(props: Props<T>) {
           </div>
           <div className="actions">
             {draft.id && props.actions?.(draft, savedMembers, dirty, fail)}
-            {draft.id && <button onClick={() => open(props.duplicate(draft.id))}>Duplicate</button>}
+            {draft.id && (
+              <button onClick={() => open(props.duplicate(draft.id))}>
+                <DuplicateGlyph />
+                Duplicate
+              </button>
+            )}
             <button
               className="primary"
               disabled={!draft.name.trim() || !dirty}
@@ -191,6 +196,7 @@ export function OrganizeScreen<T extends Named>(props: Props<T>) {
                 <p className="muted">{props.deleteHelp}</p>
               </div>
               <button className="danger" onClick={() => setDeleteOpen(true)}>
+                <TrashGlyph />
                 Delete {noun}
               </button>
             </section>

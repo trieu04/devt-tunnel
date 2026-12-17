@@ -111,6 +111,9 @@ button { font-weight: 500; }
 select { height: var(--control); }
 button:not(:disabled):hover { border-color: var(--primary); }
 button:disabled { opacity: .48; cursor: default; }
+button:has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-3); }
+button > svg { flex: none; }
+.small-button > svg, .row-error button > svg, .forward-actions button > svg { width: 14px; height: 14px; }
 button.primary { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-4); border-color: var(--primary); background: var(--primary); color: var(--on-primary); font-weight: 600; }
 button.outline-strong { border-color: var(--primary); font-weight: 600; }
 button.danger-button { border-color: var(--danger); background: var(--danger); color: #ffffff; font-weight: 600; }
@@ -405,6 +408,8 @@ kbd { padding: var(--space-1) var(--space-3); border: 1px solid var(--line-stron
 .ssh-config-meta { color: var(--muted); font-size: var(--text-sm); }
 .inline-text-button { min-height: 0; padding: 0; border: 0; background: transparent; color: var(--primary); font: inherit; vertical-align: baseline; }
 .inline-text-button:not(:disabled):hover { text-decoration: underline; }
+.inline-text-button:has(> svg) { gap: var(--space-2); vertical-align: bottom; }
+.inline-text-button > svg { width: 13px; height: 13px; }
 .resolved-host { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line-subtle); background: var(--surface-subtle); }
 .resolved-host > span { display: flex; min-width: 0; flex-direction: column; gap: var(--space-1); padding: var(--space-5) var(--space-6); border-right: 1px solid var(--line-subtle); }
 .resolved-host > span:nth-child(3), .resolved-host > span:last-child { border-right: 0; }
@@ -424,6 +429,7 @@ kbd { padding: var(--space-1) var(--space-3); border: 1px solid var(--line-stron
 .forward-edit-actions .danger-ghost:not(:disabled):hover { color: var(--danger); }
 .forward-edit-actions svg { width: 18px; height: 18px; }
 .forward-info-toggle { position: absolute; top: var(--space-3); right: var(--space-3); width: 22px; min-width: 22px; height: 22px; min-height: 22px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface); color: var(--muted); font: 600 13px/20px var(--font-sans); }
+.forward-info-toggle > svg { width: 18px; height: 18px; }
 .forward-info-toggle[aria-expanded="true"] { border-color: var(--primary); background: var(--selected); color: var(--primary); }
 /* Ports are a fixed 5 digits wide; the hosts share what is left. */
 .endpoint-fields { display: grid; grid-template-columns: minmax(0, 1fr) 76px 16px minmax(0, 1fr) 76px; gap: var(--space-4); align-items: end; }

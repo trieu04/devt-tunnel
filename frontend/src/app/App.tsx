@@ -15,6 +15,7 @@ import { ConnectionBanner } from "./ConnectionBanner";
 import { StatusBar } from "./StatusBar";
 import { quitDescription } from "./remote";
 import { shortcutAction } from "./shortcuts";
+import { CloseGlyph, RestartGlyph } from "../parts";
 
 type Navigation = {
   screen: "tunnels" | "editor" | "profiles" | "groups" | "settings";
@@ -99,7 +100,7 @@ export function App() {
         <div className="update-banner">
           <a href={update.url}>devT Tunnel {update.latest} is available</a>
           <button aria-label="Dismiss update notice" onClick={() => setUpdateDismissed(true)}>
-            ×
+            <CloseGlyph />
           </button>
         </div>
       )}
@@ -117,7 +118,11 @@ export function App() {
       <ConnectionBanner view={contexts} onEdit={() => open("settings", `contexts:${contexts.active}`)} />
       {approvalQueue.error && (
         <div className="banner banner-error" role="alert">
-          Cannot load MCP approvals: {approvalQueue.error} <button onClick={approvalQueue.refresh}>Retry</button>
+          Cannot load MCP approvals: {approvalQueue.error}{" "}
+          <button onClick={approvalQueue.refresh}>
+            <RestartGlyph />
+            Retry
+          </button>
         </div>
       )}
       {nav.screen === "tunnels" && (
