@@ -17,15 +17,15 @@ import { EditGlyph, EyeGlyph, EyeOffGlyph, PasteGlyph, TrashGlyph } from "../par
 
 type Page = "mcp" | "general" | "contexts" | "vault" | "profiles" | "groups" | "ssh" | "binaries" | "shortcuts";
 
-/** The navigation, most used first: the app itself, where tunnels run, then what organizes them. */
+/** The navigation, most used first: the app itself, what organizes tunnels, then where they run. */
 const PAGES: [Page, string][] = [
   ["general", "General"],
+  ["groups", "Groups"],
+  ["profiles", "Profiles"],
   ["contexts", "Contexts"],
   ["ssh", "Config files"],
   ["shortcuts", "Shortcuts"],
   ["vault", "Vault"],
-  ["profiles", "Profiles"],
-  ["groups", "Groups"],
   ["binaries", "Binaries"],
   ["mcp", "MCP"],
 ];
@@ -49,7 +49,6 @@ export function SettingsScreen({
   const [page, setPage] = useState<Page>(PAGES.some(([id]) => id === initial) ? (initial as Page) : "general");
   const leaveGuard = useRef<((next: () => void) => void) | null>(null);
   const leave = (next: () => void) => (leaveGuard.current ? leaveGuard.current(next) : next());
-  const title = PAGES.find(([id]) => id === page)?.[1] ?? "Settings";
   const organizing = page === "profiles" || page === "groups";
   const organizeItem = page === initial ? item : undefined;
   const go = (next: Page) => page !== next && leave(() => setPage(next));
@@ -77,7 +76,7 @@ export function SettingsScreen({
   });
   return (
     <main className="screen settings">
-      <ScreenHeader title={title} onHome={() => leave(onBack)}>
+      <ScreenHeader title="Settings" onHome={() => leave(onBack)}>
         {page === "vault" && (
           <span className={`keychain-pill ${overview.keychainAvailable ? "" : "keychain-pill-error"}`}>
             ▣ {overview.keychainAvailable ? `Stored in ${overview.keychainName}` : "Keyring unavailable"}
